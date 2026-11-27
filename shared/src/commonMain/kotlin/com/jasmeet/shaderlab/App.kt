@@ -14,5 +14,5 @@ import com.jasmeet.shaderlab.shader.Shaders
 fun App() {
     val shader = remember { AppShader(Shaders.HELLO) }
 
-    ShaderCanvas(shader, Modifier.fillMaxSize())
+    MandelbrotScreen()
 }

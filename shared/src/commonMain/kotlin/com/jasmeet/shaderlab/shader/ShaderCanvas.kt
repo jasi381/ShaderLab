@@ -13,14 +13,20 @@ import androidx.compose.ui.Modifier
 @Composable
 fun ShaderCanvas(
     shader: AppShader,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animate:Boolean = true,
+    uniforms : AppShader.() -> Unit = {}
 ) {
     var time by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(Unit){
-        val start = withFrameNanos { it }
+    LaunchedEffect(animate){
+        if(!animate) return@LaunchedEffect
+        var last = withFrameNanos { it }
         while (true){
-            withFrameNanos { now -> time = (now - start) / 1_000_000_000f}
+            withFrameNanos { now ->
+                time += (now - last) / 1_000_000_000f
+                last = now
+            }
         }
     }
 
@@ -28,6 +34,7 @@ fun ShaderCanvas(
     Canvas(modifier){
         shader.setFloat("uResolution",size.width,size.height)
         shader.setFloat("uTime",time)
+        shader.uniforms()
         drawRect(brush = shader.brush())
     }
 }
