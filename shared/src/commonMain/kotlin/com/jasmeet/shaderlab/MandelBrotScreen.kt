@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -79,6 +81,8 @@ import org.jetbrains.compose.resources.painterResource
 import shaderlab.shared.generated.resources.Res
 import shaderlab.shared.generated.resources.ic_check
 import shaderlab.shared.generated.resources.ic_explore
+import shaderlab.shared.generated.resources.ic_julia
+import shaderlab.shared.generated.resources.ic_orbit
 import shaderlab.shared.generated.resources.ic_palette
 import shaderlab.shared.generated.resources.ic_pause
 import shaderlab.shared.generated.resources.ic_play
@@ -159,9 +163,15 @@ fun MandelbrotScreen() {
     var hasInteracted by remember { mutableStateOf(false) }
     var isMoving by remember { mutableStateOf(false) }
 
-    // camera moving -> cheap low-res frames; settled for 150ms -> one full-res render
+    var julia by remember { mutableStateOf(false) }
+    var juliaX by remember { mutableDoubleStateOf(-0.7436) }
+    var juliaY by remember { mutableDoubleStateOf(0.1318) }
+    var orbit by remember { mutableStateOf(false) }
+    var savedCamera by remember { mutableStateOf(Triple(homeSpot.x, homeSpot.y, homeSpot.scale)) }
+
+    // camera or Julia seed moving -> cheap low-res frames; settled for 150ms -> one full-res render
     LaunchedEffect(Unit) {
-        snapshotFlow { Triple(centerX, centerY, scale) }
+        snapshotFlow { listOf(centerX, centerY, scale, juliaX, juliaY) }
             .drop(1)
             .collectLatest {
                 isMoving = true
@@ -263,8 +273,32 @@ fun MandelbrotScreen() {
         }
     }
 
+    fun toggleJulia() {
+        cameraJob?.cancel()
+        if (activeSheet == ControlSheet.SPOTS) {
+            activeSheet = ControlSheet.NONE
+        }
+        if (!julia) {
+            savedCamera = Triple(centerX, centerY, scale)
+            juliaX = centerX
+            juliaY = centerY
+            centerX = 0.0
+            centerY = 0.0
+            scale = HOME_SCALE
+            julia = true
+            hasInteracted = false
+        } else {
+            julia = false
+            orbit = false
+            hasInteracted = true
+            centerX = savedCamera.first
+            centerY = savedCamera.second
+            scale = savedCamera.third
+        }
+    }
+
     val maxIter = (100.0 + 55.0 * log2((HOME_SCALE / scale).coerceAtLeast(1.0)))
-        .coerceIn(100.0, 600.0)
+        .coerceIn(if (julia) 200.0 else 100.0, 600.0)
         .toFloat()
 
     val zoomFactor = (HOME_SCALE / scale).coerceAtLeast(0.1)
@@ -276,7 +310,7 @@ fun MandelbrotScreen() {
     ) {
         ShaderCanvas(
             shader = shader,
-            animate = isFlowing,
+            animate = isFlowing || (julia && orbit),
             renderScale = if (isMoving) 0.4f else 1f,
             modifier = Modifier
                 .fillMaxSize()
@@ -287,9 +321,14 @@ fun MandelbrotScreen() {
                         hasInteracted = true
                         selectedSpot = null
 
-                        val minDim = minDimension(size)
-                        centerX -= pan.x * scale / minDim
-                        centerY += pan.y * scale / minDim
+                        if (julia && !orbit) {
+                            juliaX += pan.x * 0.0006
+                            juliaY -= pan.y * 0.0006
+                        } else {
+                            val minDim = minDimension(size)
+                            centerX -= pan.x * scale / minDim
+                            centerY += pan.y * scale / minDim
+                        }
 
                         if (zoom != 1f) {
                             zoomAt(centroid, zoom, size)
@@ -332,6 +371,9 @@ fun MandelbrotScreen() {
             setFloat("uScale", scale.toFloat())
             setFloat("uMaxIter", if (isMoving) minOf(maxIter, 250f) else maxIter)
             setFloat("uPalette", selectedPaletteIndex.toFloat())
+            setFloat("uMode", if (julia) 1f else 0f)
+            setFloat("uJuliaC", juliaX.toFloat(), juliaY.toFloat())
+            setFloat("uOrbit", if (orbit) 1f else 0f)
         }
 
         // TOP HUD
@@ -341,11 +383,29 @@ fun MandelbrotScreen() {
             exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { -it / 2 },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
+            val hudTitle = if (julia) "JULIA" else "MANDELBROT"
+            val hudBadge = when {
+                julia && orbit -> "ORBIT"
+                else -> formatZoom(zoomFactor)
+            }
+            val hudSubtitle = when {
+                julia && orbit -> "|c| = 0.7885 · ${maxIter.toInt()} ITER"
+                julia -> "c = ${formatComplex(juliaX, juliaY, 4)}"
+                else -> "${maxIter.toInt()} ITER · ${formatCoords(centerX, centerY, scale)}"
+            }
+
             MandelbrotTopHud(
-                zoomText = formatZoom(zoomFactor),
-                iterations = maxIter.toInt(),
-                coordText = formatCoords(centerX, centerY, scale),
-                onResetClick = { flyTo(homeSpot) },
+                title = hudTitle,
+                badgeText = hudBadge,
+                subtitle = hudSubtitle,
+                onResetClick = {
+                    if (julia) {
+                        orbit = false
+                        flyTo(Spot("Julia Center", 0.0, 0.0, HOME_SCALE))
+                    } else {
+                        flyTo(homeSpot)
+                    }
+                },
                 onHideHudClick = {
                     activeSheet = ControlSheet.NONE
                     hudVisible = false
@@ -377,11 +437,20 @@ fun MandelbrotScreen() {
             exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
+            val hintText = when {
+                julia && orbit -> "Orbiting |c| = 0.7885 · Drag to pan · Pinch to zoom"
+                julia -> "Drag to morph c · Pinch to zoom · Tap Orbit to animate"
+                else -> "Pinch · Drag · Double-tap · Tap to hide HUD"
+            }
+
             MandelbrotBottomDock(
                 activeSheet = activeSheet,
                 selectedSpot = selectedSpot,
                 selectedPaletteIndex = selectedPaletteIndex,
                 isFlowing = isFlowing,
+                isJulia = julia,
+                isOrbit = orbit,
+                hintText = hintText,
                 showGestureHint = !hasInteracted && activeSheet == ControlSheet.NONE,
                 onZoomOut = {
                     val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
@@ -393,6 +462,11 @@ fun MandelbrotScreen() {
                 },
                 onToggleSpots = {
                     activeSheet = if (activeSheet == ControlSheet.SPOTS) ControlSheet.NONE else ControlSheet.SPOTS
+                },
+                onToggleJulia = { toggleJulia() },
+                onToggleOrbit = {
+                    hasInteracted = true
+                    orbit = !orbit
                 },
                 onTogglePalettes = {
                     activeSheet = if (activeSheet == ControlSheet.PALETTES) ControlSheet.NONE else ControlSheet.PALETTES
@@ -412,9 +486,9 @@ fun MandelbrotScreen() {
 
 @Composable
 private fun MandelbrotTopHud(
-    zoomText: String,
-    iterations: Int,
-    coordText: String,
+    title: String,
+    badgeText: String,
+    subtitle: String,
     onResetClick: () -> Unit,
     onHideHudClick: () -> Unit,
 ) {
@@ -440,7 +514,7 @@ private fun MandelbrotTopHud(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "MANDELBROT",
+                        text = title,
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -454,7 +528,7 @@ private fun MandelbrotTopHud(
                             .background(AccentColor),
                     )
                     Text(
-                        text = zoomText,
+                        text = badgeText,
                         color = AccentColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -466,7 +540,7 @@ private fun MandelbrotTopHud(
                 Spacer(Modifier.height(2.dp))
 
                 Text(
-                    text = "$iterations ITER · $coordText",
+                    text = subtitle,
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
@@ -502,10 +576,15 @@ private fun MandelbrotBottomDock(
     selectedSpot: Spot?,
     selectedPaletteIndex: Int,
     isFlowing: Boolean,
+    isJulia: Boolean,
+    isOrbit: Boolean,
+    hintText: String,
     showGestureHint: Boolean,
     onZoomOut: () -> Unit,
     onZoomIn: () -> Unit,
     onToggleSpots: () -> Unit,
+    onToggleJulia: () -> Unit,
+    onToggleOrbit: () -> Unit,
     onTogglePalettes: () -> Unit,
     onToggleFlow: () -> Unit,
     onSelectSpot: (Spot) -> Unit,
@@ -530,7 +609,7 @@ private fun MandelbrotBottomDock(
                 modifier = Modifier.padding(bottom = 10.dp),
             ) {
                 Text(
-                    text = "Pinch · Drag · Double-tap · Tap to hide HUD",
+                    text = hintText,
                     color = Color.White.copy(alpha = 0.78f),
                     fontSize = 10.sp,
                     letterSpacing = 0.3.sp,
@@ -542,7 +621,7 @@ private fun MandelbrotBottomDock(
         }
 
         AnimatedVisibility(
-            visible = activeSheet == ControlSheet.SPOTS,
+            visible = !isJulia && activeSheet == ControlSheet.SPOTS,
             enter = fadeIn(tween(180)) + expandVertically(tween(200)),
             exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
         ) {
@@ -569,10 +648,12 @@ private fun MandelbrotBottomDock(
             shape = RoundedCornerShape(30.dp),
             color = GlassSurface,
             border = BorderStroke(1.dp, GlassBorder),
-            modifier = Modifier.widthIn(max = 420.dp),
+            modifier = Modifier.widthIn(max = 460.dp),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -580,6 +661,7 @@ private fun MandelbrotBottomDock(
                     icon = Res.drawable.ic_zoom_out,
                     contentDescription = "Zoom out",
                     isActive = false,
+                    size = 36.dp,
                     onClick = onZoomOut,
                 )
 
@@ -587,6 +669,7 @@ private fun MandelbrotBottomDock(
                     icon = Res.drawable.ic_zoom_in,
                     contentDescription = "Zoom in",
                     isActive = false,
+                    size = 36.dp,
                     onClick = onZoomIn,
                 )
 
@@ -598,15 +681,34 @@ private fun MandelbrotBottomDock(
                         .background(Color.White.copy(alpha = 0.16f)),
                 )
 
-                ExplorePillButton(
-                    isActive = activeSheet == ControlSheet.SPOTS,
-                    onClick = onToggleSpots,
+                if (isJulia) {
+                    DockPillButton(
+                        icon = Res.drawable.ic_orbit,
+                        label = "Orbit",
+                        isActive = isOrbit,
+                        onClick = onToggleOrbit,
+                    )
+                } else {
+                    DockPillButton(
+                        icon = Res.drawable.ic_explore,
+                        label = "Spots",
+                        isActive = activeSheet == ControlSheet.SPOTS,
+                        onClick = onToggleSpots,
+                    )
+                }
+
+                DockPillButton(
+                    icon = Res.drawable.ic_julia,
+                    label = "Julia",
+                    isActive = isJulia,
+                    onClick = onToggleJulia,
                 )
 
                 DockActionButton(
                     icon = Res.drawable.ic_palette,
                     contentDescription = "Color palettes",
                     isActive = activeSheet == ControlSheet.PALETTES,
+                    size = 36.dp,
                     onClick = onTogglePalettes,
                 )
 
@@ -614,6 +716,7 @@ private fun MandelbrotBottomDock(
                     icon = if (isFlowing) Res.drawable.ic_pause else Res.drawable.ic_play,
                     contentDescription = if (isFlowing) "Pause color flow" else "Animate color flow",
                     isActive = isFlowing,
+                    size = 36.dp,
                     onClick = onToggleFlow,
                 )
             }
@@ -732,7 +835,9 @@ private fun PalettePickerCarousel(
 }
 
 @Composable
-private fun ExplorePillButton(
+private fun DockPillButton(
+    icon: DrawableResource,
+    label: String,
     isActive: Boolean,
     onClick: () -> Unit,
 ) {
@@ -745,27 +850,27 @@ private fun ExplorePillButton(
 
     Row(
         modifier = Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(bgColor)
             .border(
                 width = 1.dp,
                 color = if (isActive) AccentColor.copy(alpha = 0.45f) else Color.Transparent,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp),
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(
-            painter = painterResource(Res.drawable.ic_explore),
-            contentDescription = "Explore locations",
+            painter = painterResource(icon),
+            contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
         )
         Text(
-            text = "Spots",
+            text = label,
             color = contentColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -779,6 +884,7 @@ private fun DockActionButton(
     icon: DrawableResource,
     contentDescription: String,
     isActive: Boolean,
+    size: Dp = 40.dp,
     onClick: () -> Unit,
 ) {
     val bgColor by animateColorAsState(
@@ -790,7 +896,7 @@ private fun DockActionButton(
 
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(size)
             .clip(CircleShape)
             .background(bgColor)
             .clickable(onClick = onClick),
@@ -800,7 +906,7 @@ private fun DockActionButton(
             painter = painterResource(icon),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(19.dp),
         )
     }
 }
@@ -848,6 +954,11 @@ private fun formatCoords(re: Double, im: Double, scale: Double): String {
     }
     val sign = if (im >= 0) "+" else "-"
     return "${formatDecimal(re, decimals)}$sign${formatDecimal(abs(im), decimals)}i"
+}
+
+private fun formatComplex(re: Double, im: Double, decimals: Int = 4): String {
+    val sign = if (im >= 0) "+" else "-"
+    return "${formatDecimal(re, decimals)} $sign ${formatDecimal(abs(im), decimals)}i"
 }
 
 private fun formatDecimal(value: Double, decimals: Int): String {

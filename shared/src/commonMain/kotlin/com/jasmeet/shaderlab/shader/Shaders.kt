@@ -20,6 +20,9 @@ object Shaders {
     uniform float uScale;
     uniform float uMaxIter;
     uniform float uPalette;
+    uniform float uMode;
+    uniform float2 uJuliaC;
+    uniform float uOrbit;
 
     float3 cosinePalette(float t, float3 a, float3 b, float3 c, float3 d) {
         return a + b * cos(6.28318 * (c * t + d));
@@ -40,14 +43,23 @@ object Shaders {
     half4 main(float2 fragCoord) {
         float minDim = max(min(uResolution.x, uResolution.y), 1.0);
         float2 p = (fragCoord - 0.5 * uResolution) / minDim;
-        float2 c = uCenter + float2(p.x, -p.y) * uScale;
+        float2 pt = uCenter + float2(p.x, -p.y) * uScale;
 
-        float2 z = float2(0.0, 0.0);
+        float2 jc = uJuliaC;
+        if (uOrbit > 0.5) {
+            float a = uTime * 0.25;
+            jc = 0.7885 * float2(cos(a), sin(a));
+        }
+
+        bool julia = uMode > 0.5;
+        float2 z = julia ? pt : float2(0.0, 0.0);
+        float2 k = julia ? jc : pt;
+
         float n = 0.0;
         float r2 = 0.0;
         for (int i = 0; i < 1000; i++) {
             if (float(i) >= uMaxIter) break;
-            z = float2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+            z = float2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + k;
             r2 = dot(z, z);
             if (r2 > 256.0) break;
             n += 1.0;
