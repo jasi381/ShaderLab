@@ -2,6 +2,7 @@ package com.jasmeet.shaderlab
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -191,32 +192,56 @@ fun MandelbrotScreen() {
         }
     }
 
+    suspend fun animateSegment(target: Spot, durationMillis: Int, easing: Easing) {
+        val sx = centerX
+        val sy = centerY
+        val s0 = scale
+
+        val logS0 = ln(s0)
+        val logS1 = ln(target.scale)
+
+        animate(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = durationMillis, easing = easing),
+        ) { t, _ ->
+            scale = exp(logS0 + (logS1 - logS0) * t)
+            val f = if (abs(s0 - target.scale) < 1e-12) {
+                t.toDouble()
+            } else {
+                (s0 - scale) / (s0 - target.scale)
+            }
+            centerX = sx + (target.x - sx) * f
+            centerY = sy + (target.y - sy) * f
+        }
+    }
+
     fun flyTo(target: Spot) {
         cameraJob?.cancel()
         hasInteracted = true
         selectedSpot = target
 
+        val isNearHome = abs(centerX - homeSpot.x) < 0.25 &&
+            abs(centerY - homeSpot.y) < 0.25 &&
+            scale >= homeSpot.scale * 0.7
+
         cameraJob = scope.launch {
-            val sx = centerX
-            val sy = centerY
-            val s0 = scale
-
-            val logS0 = ln(s0)
-            val logS1 = ln(target.scale)
-
-            animate(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            ) { t, _ ->
-                scale = exp(logS0 + (logS1 - logS0) * t)
-                val f = if (abs(s0 - target.scale) < 1e-12) {
-                    t.toDouble()
-                } else {
-                    (s0 - scale) / (s0 - target.scale)
+            if (target == homeSpot) {
+                val outDuration = (700 + 220 * abs(ln(homeSpot.scale / scale)))
+                    .toInt()
+                    .coerceIn(700, 1800)
+                animateSegment(homeSpot, outDuration, FastOutSlowInEasing)
+            } else {
+                if (!isNearHome) {
+                    val resetDuration = (650 + 180 * abs(ln(homeSpot.scale / scale)))
+                        .toInt()
+                        .coerceIn(650, 1400)
+                    animateSegment(homeSpot, resetDuration, FastOutSlowInEasing)
                 }
-                centerX = sx + (target.x - sx) * f
-                centerY = sy + (target.y - sy) * f
+                val diveDuration = (900 + 220 * abs(ln(scale / target.scale)))
+                    .toInt()
+                    .coerceIn(1100, 2100)
+                animateSegment(target, diveDuration, FastOutSlowInEasing)
             }
         }
     }
