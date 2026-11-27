@@ -57,10 +57,7 @@ object Shaders {
 
         float smoothN = n - log2(log2(r2)) + 4.0;
         float t = smoothN / 64.0 + uTime * 0.04;
-        // fast-escaping points fade to near-black so the boundary glows instead of a flat pastel wash
-        float glow = 1.0 - exp(-smoothN * 0.09);
-        float3 col = mix(float3(0.02, 0.02, 0.04), palette(t), glow * glow);
-        return half4(half3(col), 1.0);
+        return half4(half3(palette(t)), 1.0);
     }
 """
 }
