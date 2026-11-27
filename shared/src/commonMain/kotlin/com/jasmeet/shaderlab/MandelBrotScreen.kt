@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +70,9 @@ import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.shader.Shaders
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -152,6 +157,18 @@ fun MandelbrotScreen() {
     var hudVisible by remember { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf(ControlSheet.NONE) }
     var hasInteracted by remember { mutableStateOf(false) }
+    var isMoving by remember { mutableStateOf(false) }
+
+    // camera moving -> cheap low-res frames; settled for 150ms -> one full-res render
+    LaunchedEffect(Unit) {
+        snapshotFlow { Triple(centerX, centerY, scale) }
+            .drop(1)
+            .collectLatest {
+                isMoving = true
+                delay(150)
+                isMoving = false
+            }
+    }
 
     fun minDimension(size: IntSize): Double =
         minOf(size.width, size.height).toDouble().coerceAtLeast(1.0)
@@ -260,6 +277,7 @@ fun MandelbrotScreen() {
         ShaderCanvas(
             shader = shader,
             animate = isFlowing,
+            renderScale = if (isMoving) 0.4f else 1f,
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
@@ -312,7 +330,7 @@ fun MandelbrotScreen() {
         ) {
             setFloat("uCenter", centerX.toFloat(), centerY.toFloat())
             setFloat("uScale", scale.toFloat())
-            setFloat("uMaxIter", maxIter)
+            setFloat("uMaxIter", if (isMoving) minOf(maxIter, 250f) else maxIter)
             setFloat("uPalette", selectedPaletteIndex.toFloat())
         }
 
