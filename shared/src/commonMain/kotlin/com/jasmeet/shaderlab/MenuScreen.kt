@@ -1,0 +1,555 @@
+package com.jasmeet.shaderlab
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jasmeet.shaderlab.shader.AppShader
+import com.jasmeet.shaderlab.shader.ShaderCanvas
+import com.jasmeet.shaderlab.shader.Shaders
+import com.jasmeet.shaderlab.ui.AccentColor
+import com.jasmeet.shaderlab.ui.AccentContainer
+import com.jasmeet.shaderlab.ui.AmberAccent
+import com.jasmeet.shaderlab.ui.AmberContainer
+import com.jasmeet.shaderlab.ui.BlackHoleArtwork
+import com.jasmeet.shaderlab.ui.GlassBorder
+import com.jasmeet.shaderlab.ui.GlassElevated
+import com.jasmeet.shaderlab.ui.GlassSurface
+import com.jasmeet.shaderlab.ui.SpaceBackground
+import com.jasmeet.shaderlab.ui.StatusPill
+import org.jetbrains.compose.resources.painterResource
+import shaderlab.shared.generated.resources.Res
+import shaderlab.shared.generated.resources.ic_arrow_forward
+
+private data class ExperimentCardSpec(
+    val title: String,
+    val description: String,
+    val statusLabel: String,
+    val categoryLabel: String,
+    val actionLabel: String,
+    val tags: List<String>,
+    val accentColor: Color,
+    val accentContainer: Color,
+    val isPlaceholder: Boolean,
+    val onClick: () -> Unit,
+)
+
+@Composable
+fun MenuScreen(
+    onOpenMandelbrot: () -> Unit,
+    onOpenBlackHole: () -> Unit,
+) {
+    val mandelbrotPreviewShader = remember { AppShader(Shaders.MANDELBROT) }
+
+    val experiments = listOf(
+        ExperimentCardSpec(
+            title = "Mandelbrot Set",
+            description = "Explore infinite fractal geometry, Seahorse Valley presets, Julia set morphing, and orbital animations.",
+            statusLabel = "LIVE SHADER",
+            categoryLabel = "COMPLEX PLANE",
+            actionLabel = "Open Explorer",
+            tags = listOf("600 ITER", "4 PALETTES", "TOUCH & ZOOM"),
+            accentColor = AccentColor,
+            accentContainer = AccentContainer,
+            isPlaceholder = false,
+            onClick = onOpenMandelbrot,
+        ),
+        ExperimentCardSpec(
+            title = "Interstellar Black Hole",
+            description = "Gargantua-inspired gravitational lensing, relativistic accretion disk, and photon-sphere distortion.",
+            statusLabel = "PLACEHOLDER",
+            categoryLabel = "RAYMARCHING",
+            actionLabel = "View Placeholder",
+            tags = listOf("SCHWARZSCHILD", "LENSING", "COMING SOON"),
+            accentColor = AmberAccent,
+            accentContainer = AmberContainer,
+            isPlaceholder = true,
+            onClick = onOpenBlackHole,
+        ),
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SpaceBackground),
+    ) {
+        // Subtle top cosmic glow matching the fractal & relativity palettes
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0x2200F5D4),
+                            Color(0x120EA5E9),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            MenuTopHeader(
+                modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(22.dp))
+
+            Column(
+                modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Select a Simulation",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.3).sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Real-time GPU fragment shaders crafted for Android, Desktop, and iOS.",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            BoxWithConstraints(
+                modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                if (maxWidth >= 700.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        experiments.forEach { spec ->
+                            ShaderExperimentCard(
+                                spec = spec,
+                                mandelbrotShader = mandelbrotPreviewShader,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        experiments.forEach { spec ->
+                            ShaderExperimentCard(
+                                spec = spec,
+                                mandelbrotShader = mandelbrotPreviewShader,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = "TAP AN EXPERIMENT TO LAUNCH",
+                color = Color.White.copy(alpha = 0.38f),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.4.sp,
+            )
+
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun MenuTopHeader(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = GlassSurface,
+            border = BorderStroke(1.dp, GlassBorder),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "SHADERLAB",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.8.sp,
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(AccentColor),
+                    )
+                    Text(
+                        text = "2 LABS",
+                        color = AccentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                    )
+                }
+
+                Spacer(Modifier.height(2.dp))
+
+                Text(
+                    text = "AGSL · SKSL RUNTIME SHADERS",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShaderExperimentCard(
+    spec: ExperimentCardSpec,
+    mandelbrotShader: AppShader,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = spec.onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = GlassElevated,
+        border = BorderStroke(1.dp, GlassBorder),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                // Live preview viewport
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
+                ) {
+                    if (spec.isPlaceholder) {
+                        BlackHoleArtwork(
+                            animate = true,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        ShaderCanvas(
+                            shader = mandelbrotShader,
+                            animate = true,
+                            renderScale = 0.65f,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            setFloat("uCenter", -0.74364f, 0.13182f)
+                            setFloat("uScale", 0.018f)
+                            setFloat("uMaxIter", 180f)
+                            setFloat("uPalette", 0f)
+                            setFloat("uMode", 0f)
+                            setFloat("uJuliaC", -0.7436f, 0.1318f)
+                            setFloat("uOrbit", 0f)
+                        }
+                    }
+
+                    // Bottom gradient scrim for seamless blend into the card surface
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Transparent,
+                                        Color(0x990D101A),
+                                    ),
+                                ),
+                            ),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusPill(
+                            text = spec.statusLabel,
+                            accentColor = spec.accentColor,
+                            containerColor = Color(0xCC090B11),
+                            borderColor = spec.accentColor.copy(alpha = 0.42f),
+                        )
+
+                        StatusPill(
+                            text = spec.categoryLabel,
+                            accentColor = Color.White.copy(alpha = 0.86f),
+                            containerColor = Color(0xB8090B11),
+                            borderColor = GlassBorder,
+                            showDot = false,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = spec.title,
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = spec.description,
+                    color = Color.White.copy(alpha = 0.68f),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    spec.tags.forEach { tag ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = tag,
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column {
+                Spacer(Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.08f)),
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = spec.actionLabel,
+                        color = spec.accentColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(spec.accentContainer)
+                            .border(1.dp, spec.accentColor.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_arrow_forward),
+                            contentDescription = spec.actionLabel,
+                            tint = spec.accentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(
+    name = "Menu - Phone",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 412,
+    heightDp = 915,
+)
+@Composable
+private fun MenuScreenPhonePreview() {
+    MenuScreen(
+        onOpenMandelbrot = {},
+        onOpenBlackHole = {},
+    )
+}
+
+@Preview(
+    name = "Menu - Wide",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 960,
+    heightDp = 640,
+)
+@Composable
+private fun MenuScreenWidePreview() {
+    MenuScreen(
+        onOpenMandelbrot = {},
+        onOpenBlackHole = {},
+    )
+}
+
+@Preview(name = "Menu Top Header", showBackground = true, backgroundColor = 0xFF05060A)
+@Composable
+private fun MenuTopHeaderPreview() {
+    Box(
+        modifier = Modifier
+            .background(SpaceBackground)
+            .padding(16.dp),
+    ) {
+        MenuTopHeader()
+    }
+}
+
+@Preview(
+    name = "Card - Mandelbrot",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 380,
+)
+@Composable
+private fun MandelbrotCardPreview() {
+    val shader = remember { AppShader(Shaders.MANDELBROT) }
+    Box(
+        modifier = Modifier
+            .background(SpaceBackground)
+            .padding(16.dp),
+    ) {
+        ShaderExperimentCard(
+            spec = ExperimentCardSpec(
+                title = "Mandelbrot Set",
+                description = "Explore infinite fractal geometry, Seahorse Valley presets, Julia set morphing, and orbital animations.",
+                statusLabel = "LIVE SHADER",
+                categoryLabel = "COMPLEX PLANE",
+                actionLabel = "Open Explorer",
+                tags = listOf("600 ITER", "4 PALETTES", "TOUCH & ZOOM"),
+                accentColor = AccentColor,
+                accentContainer = AccentContainer,
+                isPlaceholder = false,
+                onClick = {},
+            ),
+            mandelbrotShader = shader,
+        )
+    }
+}
+
+@Preview(
+    name = "Card - Black Hole",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 380,
+)
+@Composable
+private fun BlackHoleCardPreview() {
+    val shader = remember { AppShader(Shaders.MANDELBROT) }
+    Box(
+        modifier = Modifier
+            .background(SpaceBackground)
+            .padding(16.dp),
+    ) {
+        ShaderExperimentCard(
+            spec = ExperimentCardSpec(
+                title = "Interstellar Black Hole",
+                description = "Gargantua-inspired gravitational lensing, relativistic accretion disk, and photon-sphere distortion.",
+                statusLabel = "PLACEHOLDER",
+                categoryLabel = "RAYMARCHING",
+                actionLabel = "View Placeholder",
+                tags = listOf("SCHWARZSCHILD", "LENSING", "COMING SOON"),
+                accentColor = AmberAccent,
+                accentContainer = AmberContainer,
+                isPlaceholder = true,
+                onClick = {},
+            ),
+            mandelbrotShader = shader,
+        )
+    }
+}
+

@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,14 @@ import androidx.compose.ui.unit.sp
 import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.shader.Shaders
+import com.jasmeet.shaderlab.ui.AccentColor
+import com.jasmeet.shaderlab.ui.AccentContainer
+import com.jasmeet.shaderlab.ui.AccentSelectedSurface
+import com.jasmeet.shaderlab.ui.GlassBorder
+import com.jasmeet.shaderlab.ui.GlassElevated
+import com.jasmeet.shaderlab.ui.GlassSurface
+import com.jasmeet.shaderlab.ui.HudIconButton
+import com.jasmeet.shaderlab.ui.SpaceBackground
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -79,6 +88,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import shaderlab.shared.generated.resources.Res
+import shaderlab.shared.generated.resources.ic_back
 import shaderlab.shared.generated.resources.ic_check
 import shaderlab.shared.generated.resources.ic_explore
 import shaderlab.shared.generated.resources.ic_julia
@@ -136,14 +146,10 @@ private val fractalPalettes = listOf(
     FractalPalette(3, "Ultraviolet", listOf(Color(0xFF86198F), Color(0xFFA855F7), Color(0xFFBAE6FD))),
 )
 
-private val GlassSurface = Color(0xBA0B0D14)
-private val GlassElevated = Color(0xD9121622)
-private val GlassBorder = Color.White.copy(alpha = 0.14f)
-private val AccentColor = Color(0xFFC4B5FD)
-private val AccentContainer = Color(0x408B5CF6)
-
 @Composable
-fun MandelbrotScreen() {
+fun MandelbrotScreen(
+    onBack: () -> Unit = {},
+) {
     val shader = remember { AppShader(Shaders.MANDELBROT) }
     val scope = rememberCoroutineScope()
 
@@ -306,7 +312,7 @@ fun MandelbrotScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF05060A)),
+            .background(SpaceBackground),
     ) {
         ShaderCanvas(
             shader = shader,
@@ -398,6 +404,7 @@ fun MandelbrotScreen() {
                 title = hudTitle,
                 badgeText = hudBadge,
                 subtitle = hudSubtitle,
+                onBackClick = onBack,
                 onResetClick = {
                     if (julia) {
                         orbit = false
@@ -489,6 +496,7 @@ private fun MandelbrotTopHud(
     title: String,
     badgeText: String,
     subtitle: String,
+    onBackClick: () -> Unit,
     onResetClick: () -> Unit,
     onHideHudClick: () -> Unit,
 ) {
@@ -500,53 +508,65 @@ private fun MandelbrotTopHud(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = GlassSurface,
-            border = BorderStroke(1.dp, GlassBorder),
-            modifier = Modifier.weight(1f, fill = false),
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            HudIconButton(
+                icon = Res.drawable.ic_back,
+                contentDescription = "Back to menu",
+                onClick = onBackClick,
+            )
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = GlassSurface,
+                border = BorderStroke(1.dp, GlassBorder),
+                modifier = Modifier.weight(1f, fill = false),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                            maxLines = 1,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(AccentColor),
+                        )
+                        Text(
+                            text = badgeText,
+                            color = AccentColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
                     Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp,
-                        maxLines = 1,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(AccentColor),
-                    )
-                    Text(
-                        text = badgeText,
-                        color = AccentColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = subtitle,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                Spacer(Modifier.height(2.dp))
-
-                Text(
-                    text = subtitle,
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
 
@@ -741,7 +761,7 @@ private fun SpotPresetCarousel(
                 if (isSelected) AccentColor.copy(alpha = 0.85f) else GlassBorder,
             )
             val bgColor by animateColorAsState(
-                if (isSelected) Color(0xE61F1A36) else GlassElevated,
+                if (isSelected) AccentSelectedSurface else GlassElevated,
             )
 
             Surface(
@@ -806,7 +826,7 @@ private fun PalettePickerCarousel(
             Surface(
                 onClick = { onSelectPalette(palette.id) },
                 shape = RoundedCornerShape(16.dp),
-                color = if (isSelected) Color(0xE61F1A36) else GlassElevated,
+                color = if (isSelected) AccentSelectedSurface else GlassElevated,
                 border = BorderStroke(1.dp, borderColor),
             ) {
                 Row(
@@ -911,33 +931,6 @@ private fun DockActionButton(
     }
 }
 
-@Composable
-private fun HudIconButton(
-    icon: DrawableResource,
-    contentDescription: String,
-    size: Dp = 40.dp,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = GlassSurface,
-        border = BorderStroke(1.dp, GlassBorder),
-    ) {
-        Box(
-            modifier = Modifier.size(size),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = contentDescription,
-                tint = Color.White,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-    }
-}
-
 private fun formatZoom(zoom: Double): String = when {
     zoom >= 1_000_000_000.0 -> "${formatDecimal(zoom / 1_000_000_000.0, 1)}B×"
     zoom >= 1_000_000.0 -> "${formatDecimal(zoom / 1_000_000.0, 1)}M×"
@@ -970,3 +963,87 @@ private fun formatDecimal(value: Double, decimals: Int): String {
     val prefix = if (value < 0 && scaled != 0L) "-" else ""
     return "$prefix$intPart.$fracPart"
 }
+
+@Preview(
+    name = "Mandelbrot Screen",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 412,
+    heightDp = 915,
+)
+@Composable
+private fun MandelbrotScreenPreview() {
+    MandelbrotScreen(onBack = {})
+}
+
+@Preview(name = "Mandelbrot Top HUD", showBackground = true, backgroundColor = 0xFF05060A, widthDp = 412)
+@Composable
+private fun MandelbrotTopHudPreview() {
+    Box(modifier = Modifier.background(SpaceBackground)) {
+        MandelbrotTopHud(
+            title = "MANDELBROT",
+            badgeText = "1.0×",
+            subtitle = "100 ITER · -0.650+0.000i",
+            onBackClick = {},
+            onResetClick = {},
+            onHideHudClick = {},
+        )
+    }
+}
+
+@Preview(name = "Mandelbrot Bottom Dock", showBackground = true, backgroundColor = 0xFF05060A, widthDp = 412)
+@Composable
+private fun MandelbrotBottomDockPreview() {
+    Box(modifier = Modifier.background(SpaceBackground)) {
+        MandelbrotBottomDock(
+            activeSheet = ControlSheet.NONE,
+            selectedSpot = spots.first(),
+            selectedPaletteIndex = 0,
+            isFlowing = false,
+            isJulia = false,
+            isOrbit = false,
+            hintText = "Pinch · Drag · Double-tap · Tap to hide HUD",
+            showGestureHint = true,
+            onZoomOut = {},
+            onZoomIn = {},
+            onToggleSpots = {},
+            onToggleJulia = {},
+            onToggleOrbit = {},
+            onTogglePalettes = {},
+            onToggleFlow = {},
+            onSelectSpot = {},
+            onSelectPalette = {},
+        )
+    }
+}
+
+@Preview(name = "Spots Carousel", showBackground = true, backgroundColor = 0xFF05060A, widthDp = 412)
+@Composable
+private fun SpotPresetCarouselPreview() {
+    Box(
+        modifier = Modifier
+            .background(SpaceBackground)
+            .padding(vertical = 12.dp),
+    ) {
+        SpotPresetCarousel(
+            selectedSpot = spots.first(),
+            onSelectSpot = {},
+        )
+    }
+}
+
+@Preview(name = "Palettes Carousel", showBackground = true, backgroundColor = 0xFF05060A, widthDp = 412)
+@Composable
+private fun PalettePickerCarouselPreview() {
+    Box(
+        modifier = Modifier
+            .background(SpaceBackground)
+            .padding(vertical = 12.dp),
+    ) {
+        PalettePickerCarousel(
+            selectedPaletteIndex = 0,
+            onSelectPalette = {},
+        )
+    }
+}
+
