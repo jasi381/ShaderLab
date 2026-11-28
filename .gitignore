@@ -96,3 +96,6 @@ Desktop.ini
 
 # Node (if any tooling is added)
 node_modules/
+
+# Demo screen recordings and edited cuts
+recordings/
