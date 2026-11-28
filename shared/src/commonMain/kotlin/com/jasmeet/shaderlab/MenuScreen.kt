@@ -1,6 +1,13 @@
 package com.jasmeet.shaderlab
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,10 +36,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -57,6 +66,9 @@ import com.jasmeet.shaderlab.ui.StatusPill
 import org.jetbrains.compose.resources.painterResource
 import shaderlab.shared.generated.resources.Res
 import shaderlab.shared.generated.resources.ic_arrow_forward
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private data class ExperimentCardSpec(
     val title: String,
@@ -110,19 +122,8 @@ fun MenuScreen(
             .fillMaxSize()
             .background(SpaceBackground),
     ) {
-        // Subtle top cosmic glow matching the fractal & relativity palettes
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0x2200F5D4),
-                            Color(0x120EA5E9),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
+        MenuAnimatedBackground(
+            modifier = Modifier.fillMaxSize(),
         )
 
         Column(
@@ -552,4 +553,64 @@ private fun BlackHoleCardPreview() {
         )
     }
 }
+
+@Composable
+private fun MenuAnimatedBackground(modifier: Modifier = Modifier) {
+    val backdropShader = remember { AppShader(Shaders.MENU_BACKDROP) }
+    val infiniteTransition = rememberInfiniteTransition(label = "menu_metal_sheen")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "metal_sheen_phase",
+    )
+
+    Box(modifier = modifier) {
+        ShaderCanvas(
+            shader = backdropShader,
+            animate = true,
+            renderScale = 0.7f,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Subtle sweeping metallic highlight overlay (also ensures animated sheen on Android API < 33)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val angle = phase * 2f * PI.toFloat()
+            val sheenCenter = Offset(
+                x = size.width * (0.5f + 0.28f * cos(angle)),
+                y = size.height * (0.38f + 0.18f * sin(angle)),
+            )
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0x1400F5D4),
+                        Color(0x0A38BDF8),
+                        Color.Transparent,
+                    ),
+                    center = sheenCenter,
+                    radius = size.maxDimension * 0.62f,
+                ),
+                radius = size.maxDimension * 0.62f,
+                center = sheenCenter,
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "Menu Animated Background",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 412,
+    heightDp = 915,
+)
+@Composable
+private fun MenuAnimatedBackgroundPreview() {
+    MenuAnimatedBackground(modifier = Modifier.fillMaxSize())
+}
+
 
