@@ -1,4 +1,4 @@
-package com.jasmeet.shaderlab
+package com.jasmeet.shaderlab.blackhole
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jasmeet.shaderlab.ui.AmberAccent
 import com.jasmeet.shaderlab.ui.AmberContainer
-import com.jasmeet.shaderlab.ui.BlackHoleArtwork
 import com.jasmeet.shaderlab.ui.GlassBorder
 import com.jasmeet.shaderlab.ui.GlassElevated
 import com.jasmeet.shaderlab.ui.GlassSurface

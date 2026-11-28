@@ -1,4 +1,4 @@
-package com.jasmeet.shaderlab
+package com.jasmeet.shaderlab.mandelbrot
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState

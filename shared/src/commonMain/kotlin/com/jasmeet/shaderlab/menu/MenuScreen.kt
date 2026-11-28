@@ -1,4 +1,4 @@
-package com.jasmeet.shaderlab
+package com.jasmeet.shaderlab.menu
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jasmeet.shaderlab.blackhole.BlackHoleArtwork
 import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.shader.Shaders
@@ -57,7 +58,6 @@ import com.jasmeet.shaderlab.ui.AccentColor
 import com.jasmeet.shaderlab.ui.AccentContainer
 import com.jasmeet.shaderlab.ui.AmberAccent
 import com.jasmeet.shaderlab.ui.AmberContainer
-import com.jasmeet.shaderlab.ui.BlackHoleArtwork
 import com.jasmeet.shaderlab.ui.GlassBorder
 import com.jasmeet.shaderlab.ui.GlassElevated
 import com.jasmeet.shaderlab.ui.GlassSurface
