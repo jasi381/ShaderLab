@@ -186,6 +186,8 @@ fun BlackHoleScreen(
         ShaderCanvas(
             shader = shader,
             animate = spin,
+            // raymarch is GPU-bound at full res: render fewer pixels while anything moves
+            renderScale = if (fast) 0.4f else 1f,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
