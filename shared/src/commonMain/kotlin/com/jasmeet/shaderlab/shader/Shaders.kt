@@ -186,7 +186,7 @@ object Shaders {
 
     float diskOpacity(float r) {
         float t = clamp((r - R_IN) / (R_OUT - R_IN), 0.0, 1.0);
-        return smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.35, 1.0, t)) * 0.9;
+        return smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.45, 1.0, t)) * 0.97;
     }
 
     float3 diskColor(float3 hit) {
@@ -194,15 +194,18 @@ object Shaders {
         float t = clamp((r - R_IN) / (R_OUT - R_IN), 0.0, 1.0);
         float a = atan(hit.z, hit.x) + uTime * 3.0 * pow(r, -1.5);
         float2 q = float2(cos(a), sin(a));
-        float streak = 0.5 * noise2(float2(r * 7.0, 0.0) + q * 3.0)
-                     + 0.5 * noise2(float2(r * 19.0, 5.0) + q * 8.0);
-        float inner = smoothstep(0.0, 0.05, t);
-        float outer = 1.0 - smoothstep(0.35, 1.0, t);
-        float heat = pow(1.0 - t, 3.0);
-        float intensity = inner * outer * (0.35 + 3.2 * heat) * (0.55 + 0.9 * streak);
-        float3 warm = float3(1.0, 0.48, 0.18);
-        float3 white = float3(1.0, 0.80, 0.62);
-        return mix(warm, white, heat) * intensity;
+        // Interstellar look: fine concentric bands, gently warped so they don't read as perfect circles
+        float wob = noise2(float2(r * 3.0, 0.0) + q * 2.0);
+        // low frequencies only: higher ones alias into moire where the disk is seen edge-on
+        float bands = 0.62 + 0.24 * sin(r * 21.0 + wob * 5.0) + 0.14 * sin(r * 8.0 + wob * 2.0);
+        float streak = noise2(float2(r * 19.0, 5.0) + q * 8.0);
+        float inner = smoothstep(0.0, 0.03, t);
+        float outer = 1.0 - smoothstep(0.45, 1.0, t);
+        float heat = pow(1.0 - t, 2.5);
+        float intensity = inner * outer * (0.45 + 2.0 * heat) * bands * (0.75 + 0.5 * streak);
+        float3 c = mix(float3(0.9, 0.38, 0.10), float3(1.0, 0.62, 0.28), smoothstep(0.0, 0.5, heat));
+        c = mix(c, float3(1.0, 0.86, 0.66), smoothstep(0.5, 1.0, heat));
+        return c * intensity;
     }
 
     half4 main(float2 fragCoord) {
@@ -229,6 +232,7 @@ object Shaders {
         float3 col = float3(0.0);
         float alpha = 0.0;
         float glow = 0.0;
+        float minR = 1e9;
         bool captured = false;
 
         float3 hit0 = float3(0.0);
@@ -241,6 +245,7 @@ object Shaders {
 
         for (int i = 0; i < 240; i++) {
             float r = length(pos);
+            minR = min(minR, r);
             if (r < 1.0) { captured = true; break; }
             if (r > uDist * 1.5 && dot(pos, vel) > 0.0) break;
             if (alpha > 0.99) break;
@@ -250,7 +255,7 @@ object Shaders {
             float3 next = pos + vel * dt;
 
             float rr = length(pos.xz);
-            float haze = exp(-abs(pos.y) * 2.2)
+            float haze = exp(-abs(pos.y) * 5.0)
                         * smoothstep(R_IN - 0.5, R_IN + 0.8, rr)
                         * exp(-max(rr - R_IN, 0.0) * 0.45)
                         * (1.0 - smoothstep(R_OUT * 0.5, R_OUT, rr));
@@ -277,10 +282,15 @@ object Shaders {
         if (w2 > 0.0) col += diskColor(hit2) * w2;
 
         if (captured) glow *= 0.35;
-        else col += (1.0 - alpha) * stars(normalize(vel));
-        col += glow * float3(1.0, 0.5, 0.25) * 0.09;
+        else {
+            col += (1.0 - alpha) * stars(normalize(vel));
+            // rays that skimmed the photon sphere (r = 1.5) form the thin bright ring around the shadow
+            float ring = (minR - 1.5) * 9.0;
+            col += exp(-ring * ring) * (1.0 - alpha) * float3(1.0, 0.78, 0.55) * 0.35;
+        }
+        col += glow * float3(1.0, 0.5, 0.25) * 0.05;
 
-        col = 1.0 - exp(-col * 2.2);
+        col = 1.0 - exp(-col * 1.8);
         col = pow(max(col, float3(0.0)), float3(0.4545));
         return half4(half3(col), 1.0);
     }
