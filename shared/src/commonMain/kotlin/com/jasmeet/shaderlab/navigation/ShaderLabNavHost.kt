@@ -14,7 +14,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.jasmeet.shaderlab.blackhole.BlackHolePlaceholderScreen
+import com.jasmeet.shaderlab.blackhole.BlackHoleScreen
 import com.jasmeet.shaderlab.mandelbrot.MandelbrotScreen
 import com.jasmeet.shaderlab.menu.MenuScreen
 import com.jasmeet.shaderlab.ui.SpaceBackground
@@ -71,7 +71,7 @@ fun ShaderLabNavHost(
             }
 
             composable<ShaderRoute.InterstellarBlackHole> {
-                BlackHolePlaceholderScreen(
+                BlackHoleScreen(
                     onBack = { navController.navigateUp() },
                 )
             }

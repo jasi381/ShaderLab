@@ -27,7 +27,7 @@ class ShaderRouteTest {
 
     @Test
     fun shadersDeclareRequiredUniformsAndEntrypoint() {
-        listOf(Shaders.MANDELBROT, Shaders.MENU_BACKDROP).forEach { source ->
+        listOf(Shaders.MANDELBROT, Shaders.MENU_BACKDROP, Shaders.BLACK_HOLE).forEach { source ->
             assertTrue(source.contains("uniform float2 uResolution;"))
             assertTrue(source.contains("uniform float uTime;"))
             assertTrue(source.contains("half4 main(float2 fragCoord)"))

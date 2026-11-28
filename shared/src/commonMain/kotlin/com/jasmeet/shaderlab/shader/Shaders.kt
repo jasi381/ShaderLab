@@ -143,4 +143,146 @@ object Shaders {
         return half4(half3(col), 1.0);
     }
 """
+
+    const val BLACK_HOLE = """
+    uniform float2 uResolution;
+    uniform float uTime;
+    uniform float2 uAngles;
+    uniform float uDist;
+    uniform float uStepScale;
+
+    const float R_IN = 3.0;
+    const float R_OUT = 10.0;
+
+    float hash3(float3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+
+    float hash2(float2 p) {
+        return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+    }
+
+    float noise2(float2 p) {
+        float2 i = floor(p);
+        float2 f = fract(p);
+        float2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + float2(1.0, 0.0)), u.x),
+                   mix(hash2(i + float2(0.0, 1.0)), hash2(i + float2(1.0, 1.0)), u.x), u.y);
+    }
+
+    float3 stars(float3 dir) {
+        float3 p = dir * 160.0;
+        float3 cell = floor(p);
+        float h = hash3(cell);
+        float b = 0.0;
+        if (h > 0.992) {
+            float d = length(p - (cell + 0.5));
+            b = smoothstep(0.5, 0.0, d) * (h - 0.992) / 0.008;
+        }
+        return float3(b * 0.3) + float3(0.0012, 0.002, 0.0035);
+    }
+
+    float diskOpacity(float r) {
+        float t = clamp((r - R_IN) / (R_OUT - R_IN), 0.0, 1.0);
+        return smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.35, 1.0, t)) * 0.9;
+    }
+
+    float3 diskColor(float3 hit) {
+        float r = length(hit.xz);
+        float t = clamp((r - R_IN) / (R_OUT - R_IN), 0.0, 1.0);
+        float a = atan(hit.z, hit.x) + uTime * 3.0 * pow(r, -1.5);
+        float2 q = float2(cos(a), sin(a));
+        float streak = 0.5 * noise2(float2(r * 7.0, 0.0) + q * 3.0)
+                     + 0.5 * noise2(float2(r * 19.0, 5.0) + q * 8.0);
+        float inner = smoothstep(0.0, 0.05, t);
+        float outer = 1.0 - smoothstep(0.35, 1.0, t);
+        float heat = pow(1.0 - t, 3.0);
+        float intensity = inner * outer * (0.35 + 3.2 * heat) * (0.55 + 0.9 * streak);
+        float3 warm = float3(1.0, 0.48, 0.18);
+        float3 white = float3(1.0, 0.80, 0.62);
+        return mix(warm, white, heat) * intensity;
+    }
+
+    half4 main(float2 fragCoord) {
+        float minDim = max(min(uResolution.x, uResolution.y), 1.0);
+        float2 p = (fragCoord - 0.5 * uResolution) / minDim;
+        p.y = -p.y;
+
+        float halfSpanX = 0.5 * uResolution.x / minDim;
+        float fov = max(1.2, 1.15 / max(halfSpanX, 0.5));
+
+        float yaw = uAngles.x;
+        float pitch = uAngles.y;
+        float3 camPos = uDist * float3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch));
+        float3 fwd = normalize(-camPos);
+        float3 right = normalize(cross(float3(0.0, 1.0, 0.0), fwd));
+        float3 up = cross(fwd, right);
+        float3 rd = normalize(fwd + (p.x * right + p.y * up) * fov);
+
+        float3 pos = camPos;
+        float3 vel = rd;
+        float3 hv = cross(pos, vel);
+        float h2 = dot(hv, hv);
+
+        float3 col = float3(0.0);
+        float alpha = 0.0;
+        float glow = 0.0;
+        bool captured = false;
+
+        float3 hit0 = float3(0.0);
+        float3 hit1 = float3(0.0);
+        float3 hit2 = float3(0.0);
+        float w0 = 0.0;
+        float w1 = 0.0;
+        float w2 = 0.0;
+        int hits = 0;
+
+        for (int i = 0; i < 240; i++) {
+            float r = length(pos);
+            if (r < 1.0) { captured = true; break; }
+            if (r > uDist * 1.5 && dot(pos, vel) > 0.0) break;
+            if (alpha > 0.99) break;
+
+            float dt = clamp(uStepScale * r, 0.02, 1.0);
+            vel += -1.5 * h2 * pos / (r * r * r * r * r) * dt;
+            float3 next = pos + vel * dt;
+
+            float rr = length(pos.xz);
+            float haze = exp(-abs(pos.y) * 2.2)
+                        * smoothstep(R_IN - 0.5, R_IN + 0.8, rr)
+                        * exp(-max(rr - R_IN, 0.0) * 0.45)
+                        * (1.0 - smoothstep(R_OUT * 0.5, R_OUT, rr));
+            glow += (1.0 - alpha) * haze * dt;
+
+            if (pos.y * next.y < 0.0) {
+                float k = pos.y / (pos.y - next.y);
+                float3 hit = mix(pos, next, k);
+                float hr = length(hit.xz);
+                if (hr > R_IN && hr < R_OUT) {
+                    float w = (1.0 - alpha) * diskOpacity(hr);
+                    if (hits == 0) { hit0 = hit; w0 = w; }
+                    else if (hits == 1) { hit1 = hit; w1 = w; }
+                    else if (hits == 2) { hit2 = hit; w2 = w; }
+                    hits++;
+                    alpha += w;
+                }
+            }
+            pos = next;
+        }
+
+        if (w0 > 0.0) col += diskColor(hit0) * w0;
+        if (w1 > 0.0) col += diskColor(hit1) * w1;
+        if (w2 > 0.0) col += diskColor(hit2) * w2;
+
+        if (captured) glow *= 0.35;
+        else col += (1.0 - alpha) * stars(normalize(vel));
+        col += glow * float3(1.0, 0.5, 0.25) * 0.09;
+
+        col = 1.0 - exp(-col * 2.2);
+        col = pow(max(col, float3(0.0)), float3(0.4545));
+        return half4(half3(col), 1.0);
+    }
+"""
 }

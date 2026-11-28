@@ -15,7 +15,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -65,7 +64,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +73,8 @@ import com.jasmeet.shaderlab.shader.Shaders
 import com.jasmeet.shaderlab.ui.AccentColor
 import com.jasmeet.shaderlab.ui.AccentContainer
 import com.jasmeet.shaderlab.ui.AccentSelectedSurface
+import com.jasmeet.shaderlab.ui.DockActionButton
+import com.jasmeet.shaderlab.ui.DockPillButton
 import com.jasmeet.shaderlab.ui.GlassBorder
 import com.jasmeet.shaderlab.ui.GlassElevated
 import com.jasmeet.shaderlab.ui.GlassSurface
@@ -851,83 +851,6 @@ private fun PalettePickerCarousel(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DockPillButton(
-    icon: DrawableResource,
-    label: String,
-    isActive: Boolean,
-    onClick: () -> Unit,
-) {
-    val bgColor by animateColorAsState(
-        if (isActive) AccentContainer else Color.White.copy(alpha = 0.08f),
-    )
-    val contentColor by animateColorAsState(
-        if (isActive) AccentColor else Color.White,
-    )
-
-    Row(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgColor)
-            .border(
-                width = 1.dp,
-                color = if (isActive) AccentColor.copy(alpha = 0.45f) else Color.Transparent,
-                shape = RoundedCornerShape(18.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = label,
-            color = contentColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun DockActionButton(
-    icon: DrawableResource,
-    contentDescription: String,
-    isActive: Boolean,
-    size: Dp = 40.dp,
-    onClick: () -> Unit,
-) {
-    val bgColor by animateColorAsState(
-        if (isActive) AccentContainer else Color.Transparent,
-    )
-    val tint by animateColorAsState(
-        if (isActive) AccentColor else Color.White,
-    )
-
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(bgColor)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(19.dp),
-        )
     }
 }
 

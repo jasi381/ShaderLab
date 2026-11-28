@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jasmeet.shaderlab.blackhole.BlackHoleArtwork
 import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.shader.Shaders
@@ -70,6 +69,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private enum class ExperimentPreviewType {
+    MANDELBROT,
+    BLACK_HOLE,
+}
+
 private data class ExperimentCardSpec(
     val title: String,
     val description: String,
@@ -79,7 +83,7 @@ private data class ExperimentCardSpec(
     val tags: List<String>,
     val accentColor: Color,
     val accentContainer: Color,
-    val isPlaceholder: Boolean,
+    val previewType: ExperimentPreviewType,
     val onClick: () -> Unit,
 )
 
@@ -89,6 +93,7 @@ fun MenuScreen(
     onOpenBlackHole: () -> Unit,
 ) {
     val mandelbrotPreviewShader = remember { AppShader(Shaders.MANDELBROT) }
+    val blackHolePreviewShader = remember { AppShader(Shaders.BLACK_HOLE) }
 
     val experiments = listOf(
         ExperimentCardSpec(
@@ -100,19 +105,19 @@ fun MenuScreen(
             tags = listOf("600 ITER", "4 PALETTES", "TOUCH & ZOOM"),
             accentColor = AccentColor,
             accentContainer = AccentContainer,
-            isPlaceholder = false,
+            previewType = ExperimentPreviewType.MANDELBROT,
             onClick = onOpenMandelbrot,
         ),
         ExperimentCardSpec(
             title = "Interstellar Black Hole",
             description = "Gargantua-inspired gravitational lensing, relativistic accretion disk, and photon-sphere distortion.",
-            statusLabel = "PLACEHOLDER",
+            statusLabel = "LIVE SHADER",
             categoryLabel = "RAYMARCHING",
-            actionLabel = "View Placeholder",
-            tags = listOf("SCHWARZSCHILD", "LENSING", "COMING SOON"),
+            actionLabel = "Open Explorer",
+            tags = listOf("240 STEPS", "LENSING", "ORBIT & ZOOM"),
             accentColor = AmberAccent,
             accentContainer = AmberContainer,
-            isPlaceholder = true,
+            previewType = ExperimentPreviewType.BLACK_HOLE,
             onClick = onOpenBlackHole,
         ),
     )
@@ -174,7 +179,10 @@ fun MenuScreen(
                         experiments.forEach { spec ->
                             ShaderExperimentCard(
                                 spec = spec,
-                                mandelbrotShader = mandelbrotPreviewShader,
+                                previewShader = when (spec.previewType) {
+                                    ExperimentPreviewType.MANDELBROT -> mandelbrotPreviewShader
+                                    ExperimentPreviewType.BLACK_HOLE -> blackHolePreviewShader
+                                },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -187,7 +195,10 @@ fun MenuScreen(
                         experiments.forEach { spec ->
                             ShaderExperimentCard(
                                 spec = spec,
-                                mandelbrotShader = mandelbrotPreviewShader,
+                                previewShader = when (spec.previewType) {
+                                    ExperimentPreviewType.MANDELBROT -> mandelbrotPreviewShader
+                                    ExperimentPreviewType.BLACK_HOLE -> blackHolePreviewShader
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -272,7 +283,7 @@ private fun MenuTopHeader(modifier: Modifier = Modifier) {
 @Composable
 private fun ShaderExperimentCard(
     spec: ExperimentCardSpec,
-    mandelbrotShader: AppShader,
+    previewShader: AppShader,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -295,25 +306,35 @@ private fun ShaderExperimentCard(
                         .clip(RoundedCornerShape(16.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
                 ) {
-                    if (spec.isPlaceholder) {
-                        BlackHoleArtwork(
-                            animate = true,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        ShaderCanvas(
-                            shader = mandelbrotShader,
-                            animate = true,
-                            renderScale = 0.65f,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            setFloat("uCenter", -0.74364f, 0.13182f)
-                            setFloat("uScale", 0.018f)
-                            setFloat("uMaxIter", 180f)
-                            setFloat("uPalette", 0f)
-                            setFloat("uMode", 0f)
-                            setFloat("uJuliaC", -0.7436f, 0.1318f)
-                            setFloat("uOrbit", 0f)
+                    when (spec.previewType) {
+                        ExperimentPreviewType.BLACK_HOLE -> {
+                            ShaderCanvas(
+                                shader = previewShader,
+                                animate = true,
+                                renderScale = 0.45f,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                setFloat("uAngles", 0.18f, 0.14f)
+                                setFloat("uDist", 11.5f)
+                                setFloat("uStepScale", 0.09f)
+                            }
+                        }
+
+                        ExperimentPreviewType.MANDELBROT -> {
+                            ShaderCanvas(
+                                shader = previewShader,
+                                animate = true,
+                                renderScale = 0.65f,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                setFloat("uCenter", -0.74364f, 0.13182f)
+                                setFloat("uScale", 0.018f)
+                                setFloat("uMaxIter", 180f)
+                                setFloat("uPalette", 0f)
+                                setFloat("uMode", 0f)
+                                setFloat("uJuliaC", -0.7436f, 0.1318f)
+                                setFloat("uOrbit", 0f)
+                            }
                         }
                     }
 
@@ -514,10 +535,10 @@ private fun MandelbrotCardPreview() {
                 tags = listOf("600 ITER", "4 PALETTES", "TOUCH & ZOOM"),
                 accentColor = AccentColor,
                 accentContainer = AccentContainer,
-                isPlaceholder = false,
+                previewType = ExperimentPreviewType.MANDELBROT,
                 onClick = {},
             ),
-            mandelbrotShader = shader,
+            previewShader = shader,
         )
     }
 }
@@ -530,7 +551,7 @@ private fun MandelbrotCardPreview() {
 )
 @Composable
 private fun BlackHoleCardPreview() {
-    val shader = remember { AppShader(Shaders.MANDELBROT) }
+    val shader = remember { AppShader(Shaders.BLACK_HOLE) }
     Box(
         modifier = Modifier
             .background(SpaceBackground)
@@ -540,16 +561,16 @@ private fun BlackHoleCardPreview() {
             spec = ExperimentCardSpec(
                 title = "Interstellar Black Hole",
                 description = "Gargantua-inspired gravitational lensing, relativistic accretion disk, and photon-sphere distortion.",
-                statusLabel = "PLACEHOLDER",
+                statusLabel = "LIVE SHADER",
                 categoryLabel = "RAYMARCHING",
-                actionLabel = "View Placeholder",
-                tags = listOf("SCHWARZSCHILD", "LENSING", "COMING SOON"),
+                actionLabel = "Open Explorer",
+                tags = listOf("240 STEPS", "LENSING", "ORBIT & ZOOM"),
                 accentColor = AmberAccent,
                 accentContainer = AmberContainer,
-                isPlaceholder = true,
+                previewType = ExperimentPreviewType.BLACK_HOLE,
                 onClick = {},
             ),
-            mandelbrotShader = shader,
+            previewShader = shader,
         )
     }
 }
