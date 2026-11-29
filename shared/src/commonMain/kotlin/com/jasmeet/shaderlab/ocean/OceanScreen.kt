@@ -81,7 +81,7 @@ import kotlin.math.roundToInt
 // sun elevation in radians
 private const val SUN_SUNSET = 0.04f
 private const val SUN_DAY = 0.5f // high enough for daylight, low enough to stay in frame
-private const val SUN_TWILIGHT = -0.09f
+private const val SUN_NIGHT = -0.09f
 private const val SUN_MIN = -0.15f
 private const val SUN_MAX = 1.2f
 
@@ -145,7 +145,7 @@ fun OceanScreen(
             shader = shader,
             animate = playing,
             // waves are raymarched per pixel: render fewer pixels while the sea moves
-            renderScale = if (fast) 0.4f else 1f,
+            renderScale = if (fast) 0.35f else 1f,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -198,7 +198,7 @@ fun OceanScreen(
             val degrees = (sun * 57.2958f).roundToInt()
             OceanTopHud(
                 badgeText = timeOfDayLabel(sun),
-                subtitle = "SUN ${degrees}° · ${if (sea > 1.4f) "STORM" else "CALM"} SEA · ${if (playing) "LIVE" else "PAUSED"}",
+                subtitle = "SUN ${degrees}° · ${if (sea > 1.4f) "STORM" else "CALM"} · ${if (playing) "LIVE" else "PAUSED"}",
                 onBackClick = onBack,
                 onResetClick = { reset() },
                 onHideHudClick = { hudVisible = false },
@@ -238,7 +238,7 @@ fun OceanScreen(
                 },
                 onSunset = { animateSun(SUN_SUNSET) },
                 onDay = { animateSun(SUN_DAY) },
-                onTwilight = { animateSun(SUN_TWILIGHT) },
+                onNight = { animateSun(SUN_NIGHT) },
                 onToggleStorm = { toggleStorm() },
             )
         }
@@ -246,7 +246,7 @@ fun OceanScreen(
 }
 
 private fun timeOfDayLabel(sun: Float): String = when {
-    sun < -0.02f -> "TWILIGHT"
+    sun < -0.02f -> "NIGHT"
     sun < 0.18f -> "SUNSET"
     sun < 0.5f -> "GOLDEN HOUR"
     else -> "DAY"
@@ -293,7 +293,7 @@ private fun OceanTopHud(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "OPEN OCEAN",
+                            text = "OCEAN",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -359,7 +359,7 @@ private fun OceanBottomDock(
     onTogglePlay: () -> Unit,
     onSunset: () -> Unit,
     onDay: () -> Unit,
-    onTwilight: () -> Unit,
+    onNight: () -> Unit,
     onToggleStorm: () -> Unit,
 ) {
     Column(
@@ -415,6 +415,16 @@ private fun OceanBottomDock(
                     onClick = onTogglePlay,
                 )
 
+                DockActionButton(
+                    icon = Res.drawable.ic_waves,
+                    contentDescription = if (isStorm) "Calm the sea" else "Storm",
+                    isActive = isStorm,
+                    size = 36.dp,
+                    accentColor = SunsetAccent,
+                    accentContainer = SunsetContainer,
+                    onClick = onToggleStorm,
+                )
+
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 2.dp)
@@ -443,20 +453,11 @@ private fun OceanBottomDock(
 
                 DockPillButton(
                     icon = Res.drawable.ic_sun,
-                    label = "Twilight",
-                    isActive = abs(sun - SUN_TWILIGHT) < 0.02f,
+                    label = "Night",
+                    isActive = abs(sun - SUN_NIGHT) < 0.02f,
                     accentColor = SunsetAccent,
                     accentContainer = SunsetContainer,
-                    onClick = onTwilight,
-                )
-
-                DockPillButton(
-                    icon = Res.drawable.ic_waves,
-                    label = "Storm",
-                    isActive = isStorm,
-                    accentColor = SunsetAccent,
-                    accentContainer = SunsetContainer,
-                    onClick = onToggleStorm,
+                    onClick = onNight,
                 )
             }
         }

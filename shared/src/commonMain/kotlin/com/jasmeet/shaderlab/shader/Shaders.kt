@@ -319,7 +319,8 @@ object Shaders {
         float sum = 0.0;
         float total = 0.0;
         float2 grad = float2(0.0);
-        for (int i = 0; i < 40; i++) {
+        // AGSL sizes programs with loops unrolled, so keep this bound tight
+        for (int i = 0; i < 30; i++) {
             if (i >= iters) break;
             // wind-driven sea: long waves follow the wind, short ones spread wider
             float ang = WIND + sin(float(i) * 2.39996) * (0.45 + 0.05 * float(i));
@@ -337,6 +338,28 @@ object Shaders {
         }
         float s = DEPTH * uSea / total;
         return float3((sum / total - 1.0) * DEPTH * uSea, grad * s * 0.16);
+    }
+
+    // Height only, first 5 octaves of sea(); used inside the march loop, where AGSL's
+    // unrolled program size would explode with sea()'s longer loop.
+    float seaTrace(float2 p) {
+        float2 q = p * 0.16;
+        float freq = 1.0;
+        float amp = 1.0;
+        float sum = 0.0;
+        float total = 0.0;
+        for (int i = 0; i < 5; i++) {
+            float ang = WIND + sin(float(i) * 2.39996) * (0.45 + 0.05 * float(i));
+            float2 d = float2(sin(ang), cos(ang));
+            float x = dot(d, q) * freq + uTime * 1.6 * sqrt(freq);
+            float w = exp(sin(x) - 1.0);
+            q -= d * w * cos(x) * amp * 0.32 * uSea / freq;
+            sum += w * amp;
+            total += amp;
+            freq *= 1.18;
+            amp *= 0.83;
+        }
+        return (sum / total - 1.0) * DEPTH * uSea;
     }
 
     float hash2(float2 p) {
@@ -574,7 +597,7 @@ object Shaders {
         float3 right = normalize(cross(float3(0.0, 1.0, 0.0), fwd));
         float3 up = cross(fwd, right);
         // camera floats on the swell like a small boat
-        float3 ro = float3(0.0, CAM_H + sea(float2(0.0, 0.0), 4).x * 0.6, 0.0);
+        float3 ro = float3(0.0, CAM_H + seaTrace(float2(0.0, 0.0)) * 0.6, 0.0);
         float3 rd = normalize(fwd + (p.x * right + p.y * up) * 1.1);
 
         float3 sun = sunDir();
@@ -592,24 +615,24 @@ object Shaders {
             float tBot = min((ro.y + DEPTH * uSea) / -rd.y, FAR * 1.5);
             float t0 = tTop;
             float t1 = tTop;
-            float stepLen = (tBot - tTop) / 20.0;
-            for (int i = 0; i < 20; i++) {
+            float stepLen = (tBot - tTop) / 14.0;
+            for (int i = 0; i < 14; i++) {
                 t1 = t0 + stepLen;
                 float3 q = ro + rd * t1;
-                if (q.y < sea(q.xz, 5).x) break;
+                if (q.y < seaTrace(q.xz)) break;
                 t0 = t1;
             }
             for (int i = 0; i < 5; i++) {
                 float tm = 0.5 * (t0 + t1);
                 float3 q = ro + rd * tm;
-                if (q.y < sea(q.xz, 5).x) t1 = tm; else t0 = tm;
+                if (q.y < seaTrace(q.xz)) t1 = tm; else t0 = tm;
             }
             float t = 0.5 * (t0 + t1);
             tWater = t;
             float3 pos = ro + rd * t;
 
             // more octaves than the traced surface up close; fewer far away to avoid sparkle noise
-            int ni = t < 25.0 ? 30 : (t < 90.0 ? 20 : 12);
+            int ni = t < 25.0 ? 26 : (t < 90.0 ? 18 : 10);
             float3 hs = sea(pos.xz, ni);
             float h = hs.x;
             // capillary ripples up close break the sun glint into sparkles instead of one smooth blob
