@@ -62,6 +62,8 @@ import com.jasmeet.shaderlab.ui.GlassElevated
 import com.jasmeet.shaderlab.ui.GlassSurface
 import com.jasmeet.shaderlab.ui.SpaceBackground
 import com.jasmeet.shaderlab.ui.StatusPill
+import com.jasmeet.shaderlab.ui.SunsetAccent
+import com.jasmeet.shaderlab.ui.SunsetContainer
 import org.jetbrains.compose.resources.painterResource
 import shaderlab.shared.generated.resources.Res
 import shaderlab.shared.generated.resources.ic_arrow_forward
@@ -72,6 +74,7 @@ import kotlin.math.sin
 private enum class ExperimentPreviewType {
     MANDELBROT,
     BLACK_HOLE,
+    OCEAN,
 }
 
 private data class ExperimentCardSpec(
@@ -91,7 +94,9 @@ private data class ExperimentCardSpec(
 fun MenuScreen(
     onOpenMandelbrot: () -> Unit,
     onOpenBlackHole: () -> Unit,
+    onOpenOcean: () -> Unit = {},
 ) {
+    val oceanPreviewShader = remember { AppShader(Shaders.OCEAN) }
     val mandelbrotPreviewShader = remember { AppShader(Shaders.MANDELBROT) }
     val blackHolePreviewShader = remember { AppShader(Shaders.BLACK_HOLE) }
 
@@ -119,6 +124,18 @@ fun MenuScreen(
             accentContainer = AmberContainer,
             previewType = ExperimentPreviewType.BLACK_HOLE,
             onClick = onOpenBlackHole,
+        ),
+        ExperimentCardSpec(
+            title = "Open Ocean",
+            description = "Raymarched waves at sunset: drag the sun across the sky, whip up a storm, and watch the lighthouse wake up at night.",
+            statusLabel = "LIVE SHADER",
+            categoryLabel = "HEIGHTFIELD",
+            actionLabel = "Open Explorer",
+            tags = listOf("SUN GLITTER", "LIGHTHOUSE", "DRAG THE SUN"),
+            accentColor = SunsetAccent,
+            accentContainer = SunsetContainer,
+            previewType = ExperimentPreviewType.OCEAN,
+            onClick = onOpenOcean,
         ),
     )
 
@@ -182,6 +199,7 @@ fun MenuScreen(
                                 previewShader = when (spec.previewType) {
                                     ExperimentPreviewType.MANDELBROT -> mandelbrotPreviewShader
                                     ExperimentPreviewType.BLACK_HOLE -> blackHolePreviewShader
+                                    ExperimentPreviewType.OCEAN -> oceanPreviewShader
                                 },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
@@ -198,6 +216,7 @@ fun MenuScreen(
                                 previewShader = when (spec.previewType) {
                                     ExperimentPreviewType.MANDELBROT -> mandelbrotPreviewShader
                                     ExperimentPreviewType.BLACK_HOLE -> blackHolePreviewShader
+                                    ExperimentPreviewType.OCEAN -> oceanPreviewShader
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -317,6 +336,19 @@ private fun ShaderExperimentCard(
                                 setFloat("uAngles", 0.18f, 0.14f)
                                 setFloat("uDist", 11.5f)
                                 setFloat("uStepScale", 0.09f)
+                            }
+                        }
+
+                        ExperimentPreviewType.OCEAN -> {
+                            ShaderCanvas(
+                                shader = previewShader,
+                                animate = true,
+                                renderScale = 0.45f,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                setFloat("uLook", 0f, -0.06f)
+                                setFloat("uSun", 0.05f)
+                                setFloat("uSea", 1f)
                             }
                         }
 

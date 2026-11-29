@@ -15,4 +15,7 @@ sealed interface ShaderRoute {
 
     @Serializable
     data object InterstellarBlackHole : ShaderRoute
+
+    @Serializable
+    data object Ocean : ShaderRoute
 }

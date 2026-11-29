@@ -295,4 +295,321 @@ object Shaders {
         return half4(half3(col), 1.0);
     }
 """
+
+    const val OCEAN = """
+    uniform float2 uResolution;
+    uniform float uTime;
+    uniform float2 uLook;
+    uniform float uSun;
+    uniform float uSea;
+
+    const float CAM_H = 4.0;
+    const float DEPTH = 2.0;
+    const float FAR = 700.0;
+    const float WIND = 0.25;
+
+    // Sum of travelling waves; returns (height, dh/dx, dh/dz).
+    // exp(sin(x) - 1) gives sharp crests and wide flat troughs, and each wave drags the sample
+    // point toward its crest so later waves bunch up there. Gradient is analytic (drag ignored),
+    // so normals cost one pass instead of three height samples.
+    float3 sea(float2 p, int iters) {
+        float2 q = p * 0.16;
+        float freq = 1.0;
+        float amp = 1.0;
+        float sum = 0.0;
+        float total = 0.0;
+        float2 grad = float2(0.0);
+        for (int i = 0; i < 40; i++) {
+            if (i >= iters) break;
+            // wind-driven sea: long waves follow the wind, short ones spread wider
+            float ang = WIND + sin(float(i) * 2.39996) * (0.45 + 0.05 * float(i));
+            float2 d = float2(sin(ang), cos(ang));
+            // deep water: phase speed grows with wavelength, so omega ~ sqrt(k)
+            float x = dot(d, q) * freq + uTime * 1.6 * sqrt(freq);
+            float w = exp(sin(x) - 1.0);
+            float dw = w * cos(x);
+            q -= d * dw * amp * 0.32 * uSea / freq;
+            sum += w * amp;
+            grad += d * dw * freq * amp;
+            total += amp;
+            freq *= 1.18;
+            amp *= 0.83;
+        }
+        float s = DEPTH * uSea / total;
+        return float3((sum / total - 1.0) * DEPTH * uSea, grad * s * 0.16);
+    }
+
+    float hash2(float2 p) {
+        return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+    }
+
+    float noise2(float2 p) {
+        float2 i = floor(p);
+        float2 f = fract(p);
+        float2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + float2(1.0, 0.0)), u.x),
+                   mix(hash2(i + float2(0.0, 1.0)), hash2(i + float2(1.0, 1.0)), u.x), u.y);
+    }
+
+    float3 sunDir() {
+        return normalize(float3(0.0, sin(uSun), cos(uSun)));
+    }
+
+    // 0 = full day, 1 = sun on the horizon
+    float sunsetAmount() {
+        // fades faster once the sun has set, so twilight turns blue
+        float d = uSun > 0.02 ? uSun - 0.02 : (0.02 - uSun) * 3.0;
+        return 1.0 - smoothstep(0.0, 0.32, d);
+    }
+
+    float dayAmount() {
+        return smoothstep(-0.12, 0.35, uSun);
+    }
+
+    // horizon is warm toward the sun and turns pink/violet away from it at dusk
+    float3 horizonColor(float3 rd) {
+        float day = dayAmount();
+        float toSun = 0.5 + 0.5 * dot(normalize(float3(rd.x, 0.0, rd.z)), float3(0.0, 0.0, 1.0));
+        float3 c = mix(float3(0.03, 0.035, 0.08), float3(0.42, 0.56, 0.76), day);
+        c = mix(c, float3(0.85, 0.62, 0.38), smoothstep(0.05, 0.25, uSun) * (1.0 - smoothstep(0.3, 0.7, uSun)) * 0.6);
+        float3 dusk = mix(float3(0.30, 0.10, 0.20), float3(0.95, 0.30, 0.07), toSun * toSun);
+        return mix(c, dusk, sunsetAmount() * 0.9);
+    }
+
+    float3 sky(float3 rd) {
+        float3 sun = sunDir();
+        float day = dayAmount();
+        float dusk = sunsetAmount();
+        float3 zenith = mix(float3(0.006, 0.01, 0.03), float3(0.05, 0.16, 0.48), day);
+        zenith = mix(zenith, float3(0.03, 0.035, 0.11), dusk * 0.9);
+        float y = max(rd.y, 0.0);
+        float3 col = mix(horizonColor(rd), zenith, pow(y, 0.55));
+        float mu = max(dot(rd, sun), 0.0);
+        float lit = smoothstep(-0.15, 0.05, sun.y);
+        col += float3(1.0, 0.40, 0.12) * pow(mu, 28.0) * (0.15 + 0.8 * dusk) * lit;
+        col += float3(1.0, 0.72, 0.45) * pow(mu, 200.0) * 0.6 * lit;
+        return col;
+    }
+
+    float3 clouds(float3 rd, float3 col) {
+        if (rd.y < 0.01) return col;
+        float t = 600.0 / rd.y;
+        float2 uv = rd.xz * t * 0.0015 + float2(uTime * 0.004, 0.0);
+        float n = 0.0;
+        float a = 0.55;
+        for (int i = 0; i < 4; i++) {
+            n += noise2(uv) * a;
+            uv = uv * 2.03 + float2(1.7, 9.2);
+            a *= 0.5;
+        }
+        float cover = smoothstep(0.48, 0.85, n) * smoothstep(0.01, 0.12, rd.y);
+        float3 sun = sunDir();
+        float mu = max(dot(rd, sun), 0.0);
+        // dusk clouds: violet away from the sun, glowing orange-pink near it
+        float dusk = sunsetAmount();
+        float3 dayCloud = mix(float3(0.62, 0.66, 0.74), float3(0.95, 0.95, 0.95), pow(mu, 3.0));
+        float3 duskCloud = mix(float3(0.20, 0.09, 0.18), float3(1.0, 0.42, 0.22), pow(mu, 3.0));
+        float3 cloud = mix(dayCloud, duskCloud, dusk) * (0.04 + 0.96 * dayAmount() + 0.4 * dusk * smoothstep(-0.06, 0.02, uSun));
+        return mix(col, cloud, cover * 0.8);
+    }
+
+    float3 sunColor() {
+        return mix(float3(1.0, 0.45, 0.15), float3(1.0, 0.95, 0.88), smoothstep(0.05, 0.6, uSun));
+    }
+
+    // Lighthouse on a rocky islet near the horizon, built from analytic shapes (no marching).
+    const float3 LH = float3(-70.0, 0.0, 260.0);
+    const float TOWER_TOP = 32.0;
+
+    float lampOn() {
+        return 1.0 - smoothstep(0.03, 0.15, uSun);
+    }
+
+    float3 lampPos() {
+        return LH + float3(0.0, TOWER_TOP + 2.0, 0.0);
+    }
+
+    // vertical cylinder around the lighthouse axis, clipped to [y0, y1]
+    float hitCylinder(float3 ro, float3 rd, float r, float y0, float y1) {
+        float2 o = ro.xz - LH.xz;
+        float2 d = rd.xz;
+        float a = dot(d, d);
+        float b = dot(o, d);
+        float h = b * b - a * (dot(o, o) - r * r);
+        if (h < 0.0) return 1e9;
+        float t = (-b - sqrt(h)) / a;
+        float y = ro.y + rd.y * t;
+        return (t > 0.0 && y > y0 && y < y1) ? t : 1e9;
+    }
+
+    float hitEllipsoid(float3 ro, float3 rd, float3 c, float3 r) {
+        float3 o = (ro - c) / r;
+        float3 d = rd / r;
+        float a = dot(d, d);
+        float b = dot(o, d);
+        float h = b * b - a * (dot(o, o) - 1.0);
+        if (h < 0.0) return 1e9;
+        float t = (-b - sqrt(h)) / a;
+        return t > 0.0 ? t : 1e9;
+    }
+
+    // returns (t, material): 1 rock, 2 tower, 3 lantern glass, 4 roof
+    float2 hitLighthouse(float3 ro, float3 rd) {
+        float2 res = float2(hitEllipsoid(ro, rd, LH - float3(0.0, 3.0, 0.0), float3(24.0, 8.0, 15.0)), 1.0);
+        float t = hitCylinder(ro, rd, 2.6, 0.0, TOWER_TOP);
+        if (t < res.x) res = float2(t, 2.0);
+        t = hitCylinder(ro, rd, 2.1, TOWER_TOP, TOWER_TOP + 4.0);
+        if (t < res.x) res = float2(t, 3.0);
+        t = hitEllipsoid(ro, rd, LH + float3(0.0, TOWER_TOP + 4.0, 0.0), float3(3.0, 2.4, 3.0));
+        if (t < res.x) res = float2(t, 4.0);
+        return res;
+    }
+
+    float3 shadeLighthouse(float3 p, float mat) {
+        float3 n;
+        float3 albedo;
+        if (mat < 1.5) {
+            float3 q = (p - (LH - float3(0.0, 3.0, 0.0))) / float3(576.0, 64.0, 225.0);
+            n = normalize(q);
+            albedo = float3(0.07, 0.065, 0.06) * (0.7 + 0.6 * noise2(p.xz * 0.4 + p.y));
+        } else {
+            n = normalize(float3(p.x - LH.x, 0.0, p.z - LH.z));
+            // classic red and white bands
+            albedo = mix(float3(0.80, 0.79, 0.75), float3(0.55, 0.06, 0.05), step(0.5, fract(p.y / 8.0)));
+            if (mat > 3.5) { albedo = float3(0.18, 0.04, 0.03); n = normalize(p - lampPos()); }
+            if (mat > 2.5 && mat < 3.5) albedo = float3(0.03);
+        }
+        float3 sun = sunDir();
+        float lit = max(dot(n, sun), 0.0) * smoothstep(-0.04, 0.08, uSun);
+        float3 ambient = horizonColor(float3(n.x, 0.0, n.z + 0.001)) * 0.35 + float3(0.01, 0.012, 0.02);
+        float3 c = albedo * (sunColor() * lit * 1.4 + ambient);
+        if (mat > 2.5 && mat < 3.5) c += float3(1.0, 0.85, 0.55) * 3.0 * lampOn();
+        return c;
+    }
+
+    // glow of the lamp itself plus a rotating double beam scattered in the air
+    float3 lampLight(float3 ro, float3 rd, float tMax, float beams) {
+        float on = lampOn();
+        if (on <= 0.0) return float3(0.0);
+        float3 lp = lampPos();
+        float3 w = ro - lp;
+        float s0 = -dot(w, rd);
+        float3 glow = float3(0.0);
+        if (s0 > 0.0 && s0 < tMax + 5.0) {
+            float dl = length(w + rd * s0) / max(s0, 1.0) * 260.0;
+            glow += float3(1.0, 0.85, 0.6) * (exp(-dl * dl * 0.35) * 4.0 + 0.6 / (1.0 + dl * dl * 0.05));
+        }
+        float a = uTime * 0.9;
+        float3 bd = float3(cos(a), 0.0, sin(a));
+        float b = dot(rd, bd);
+        float den = 1.0 - b * b + 1e-4;
+        float d = dot(rd, w);
+        float e = dot(bd, w);
+        float s = (b * e - d) / den;
+        float u = (e - b * d) / den;
+        if (s > 0.0 && s < tMax) {
+            float dist = length(w + rd * s - bd * u);
+            float width = 0.8 + abs(u) * 0.07;
+            glow += float3(1.0, 0.88, 0.65) * exp(-dist * dist / (width * width)) * exp(-abs(u) * 0.006) * 0.5 * beams;
+        }
+        return glow * on * (1.0 - 0.85 * dayAmount());
+    }
+
+    half4 main(float2 fragCoord) {
+        float minDim = max(min(uResolution.x, uResolution.y), 1.0);
+        float2 p = (fragCoord - 0.5 * uResolution) / minDim;
+        p.y = -p.y;
+
+        float yaw = uLook.x;
+        float pitch = uLook.y;
+        float3 fwd = float3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));
+        float3 right = normalize(cross(float3(0.0, 1.0, 0.0), fwd));
+        float3 up = cross(fwd, right);
+        // camera floats on the swell like a small boat
+        float3 ro = float3(0.0, CAM_H + sea(float2(0.0, 0.0), 4).x * 0.6, 0.0);
+        float3 rd = normalize(fwd + (p.x * right + p.y * up) * 1.1);
+
+        float3 sun = sunDir();
+        float3 col;
+        float tWater = 1e9;
+
+        float tTop = rd.y < 0.0 ? ro.y / -rd.y : 1e9;
+        if (tTop > FAR) {
+            col = clouds(rd, sky(rd));
+            float disk = smoothstep(0.9993, 0.9997, dot(rd, sun)) * smoothstep(-0.02, 0.01, rd.y);
+            col += sunColor() * disk * 12.0;
+        } else {
+            // march from the wave-top plane down to the wave-bottom plane, then bisect the crossing
+            float tBot = min((ro.y + DEPTH * uSea) / -rd.y, FAR * 1.5);
+            float t0 = tTop;
+            float t1 = tTop;
+            float stepLen = (tBot - tTop) / 20.0;
+            for (int i = 0; i < 20; i++) {
+                t1 = t0 + stepLen;
+                float3 q = ro + rd * t1;
+                if (q.y < sea(q.xz, 5).x) break;
+                t0 = t1;
+            }
+            for (int i = 0; i < 5; i++) {
+                float tm = 0.5 * (t0 + t1);
+                float3 q = ro + rd * tm;
+                if (q.y < sea(q.xz, 5).x) t1 = tm; else t0 = tm;
+            }
+            float t = 0.5 * (t0 + t1);
+            tWater = t;
+            float3 pos = ro + rd * t;
+
+            // more octaves than the traced surface up close; fewer far away to avoid sparkle noise
+            int ni = t < 25.0 ? 30 : (t < 90.0 ? 20 : 12);
+            float3 hs = sea(pos.xz, ni);
+            float h = hs.x;
+            // capillary ripples up close break the sun glint into sparkles instead of one smooth blob
+            float2 rp = float2(0.8 * pos.x - 0.6 * pos.z, 0.6 * pos.x + 0.8 * pos.z) * 9.0;
+            float2 rip = float2(noise2(rp + uTime * 0.9), noise2(rp.yx - uTime * 0.7)) - 0.5;
+            rip *= 0.16 * (1.0 - smoothstep(5.0, 40.0, t));
+            float3 n = normalize(float3(-hs.y + rip.x, 1.0, -hs.z + rip.y));
+            n = normalize(mix(n, float3(0.0, 1.0, 0.0), smoothstep(0.0, FAR, t) * 0.7));
+
+            float3 refl = reflect(rd, n);
+            refl.y = abs(refl.y);
+            float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+
+            float day = dayAmount();
+            float3 deep = mix(float3(0.004, 0.01, 0.02), float3(0.0, 0.07, 0.11), day);
+            // light leaking through wave crests that face the sun
+            float crest = clamp((h / (DEPTH * uSea)) + 1.0, 0.0, 1.0);
+            float back = pow(max(dot(normalize(float3(rd.x, 0.0, rd.z)), float3(sun.x, 0.0, sun.z)), 0.0), 2.0);
+            float3 sss = float3(0.05, 0.30, 0.26) * pow(crest, 4.0) * (0.3 + back) * (0.08 + 0.92 * day);
+            float3 water = deep + sss;
+            // whitecaps on the sharpest crests once the sea gets rough
+            float foam = smoothstep(0.55, 0.75, crest) * smoothstep(1.25, 1.8, uSea)
+                       * smoothstep(0.35, 0.75, noise2(pos.xz * 1.3 + uTime * 0.4)) * (1.0 - smoothstep(40.0, 200.0, t));
+
+            col = mix(water, clouds(refl, sky(refl)), fres);
+            float3 foamLight = mix(horizonColor(float3(0.0, 0.0, 1.0)), float3(0.9, 0.92, 0.95), dayAmount()) * (0.15 + 0.85 * dayAmount());
+            col = mix(col, foamLight, foam * 0.85);
+            float spec = pow(max(dot(refl, sun), 0.0), 1400.0) * smoothstep(-0.03, 0.02, sun.y);
+            float sheen = pow(max(dot(refl, sun), 0.0), 60.0) * smoothstep(-0.03, 0.02, sun.y);
+            // sun glint obeys Fresnel too: weak looking straight down, strong at grazing angles
+            col += sunColor() * (spec * 260.0 + sheen * 0.8) * fres;
+            // the lamp shimmering on the water at night
+            col += lampLight(pos, refl, 1e9, 0.0) * fres * 1.5;
+
+            float fog = 1.0 - exp(-t * 0.004);
+            col = mix(col, horizonColor(rd), fog * fog);
+        }
+
+        float2 lh = hitLighthouse(ro, rd);
+        if (lh.x < tWater) {
+            col = shadeLighthouse(ro + rd * lh.x, lh.y);
+            float fog = 1.0 - exp(-lh.x * 0.004);
+            col = mix(col, horizonColor(rd), fog * fog * 0.8);
+        }
+        col += lampLight(ro, rd, min(tWater, lh.x), 1.0);
+
+        col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+        col = pow(clamp(col, 0.0, 1.0), float3(0.4545));
+        return half4(half3(col), 1.0);
+    }
+"""
 }
