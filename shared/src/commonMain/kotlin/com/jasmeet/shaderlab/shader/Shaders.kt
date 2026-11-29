@@ -351,6 +351,49 @@ object Shaders {
                    mix(hash2(i + float2(0.0, 1.0)), hash2(i + float2(1.0, 1.0)), u.x), u.y);
     }
 
+    float stormAmount() {
+        return smoothstep(1.25, 1.8, uSea);
+    }
+
+    // random strikes: each 2.6 s window may hold one, with a double flicker
+    float lightning() {
+        float seg = floor(uTime / 2.6);
+        float h = hash2(float2(seg, 7.1));
+        if (h < 0.45) return 0.0;
+        float t = uTime - seg * 2.6 - h * 1.2;
+        if (t < 0.0) return 0.0;
+        return (exp(-t * 9.0) + 0.7 * exp(-abs(t - 0.18) * 16.0)) * stormAmount();
+    }
+
+    float3 bolt(float3 rd) {
+        float seg = floor(uTime / 2.6);
+        float az = atan(rd.x, rd.z) - (hash2(float2(seg, 3.3)) - 0.5) * 1.4;
+        // jagged path: two octaves of noise along the height
+        az += (noise2(float2(rd.y * 14.0, seg)) - 0.5) * 0.05 + (noise2(float2(rd.y * 45.0, seg + 9.0)) - 0.5) * 0.015;
+        float mask = smoothstep(-0.005, 0.01, rd.y) * (1.0 - smoothstep(0.22, 0.3, rd.y));
+        float b = exp(-abs(az) / 0.0012) + 0.25 * exp(-abs(az) / 0.02);
+        return float3(0.8, 0.86, 1.0) * b * mask * lightning() * 6.0;
+    }
+
+    // screen-space rain streaks in three depth layers, panning when the camera turns
+    float rain(float2 p) {
+        float r = 0.0;
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float sc = 1.0 + fi * 0.7;
+            float2 uv = float2((p.x + p.y * 0.18) * 32.0 * sc - uLook.x * 20.0 * sc, p.y * 2.2 * sc + uTime * (5.0 + fi * 1.5));
+            float2 cell = floor(uv);
+            float2 f = fract(uv);
+            float h = hash2(cell + fi * 17.0);
+            if (h > 0.55) {
+                float x = abs(f.x - (0.2 + 0.6 * fract(h * 13.0)));
+                float y = f.y - fract(h * 71.0) * 0.6;
+                r += smoothstep(0.07, 0.0, x) * smoothstep(0.0, 0.05, y) * smoothstep(0.4, 0.1, y) / sc;
+            }
+        }
+        return r;
+    }
+
     float3 sunDir() {
         return normalize(float3(0.0, sin(uSun), cos(uSun)));
     }
@@ -373,7 +416,9 @@ object Shaders {
         float3 c = mix(float3(0.03, 0.035, 0.08), float3(0.42, 0.56, 0.76), day);
         c = mix(c, float3(0.85, 0.62, 0.38), smoothstep(0.05, 0.25, uSun) * (1.0 - smoothstep(0.3, 0.7, uSun)) * 0.6);
         float3 dusk = mix(float3(0.30, 0.10, 0.20), float3(0.95, 0.30, 0.07), toSun * toSun);
-        return mix(c, dusk, sunsetAmount() * 0.9);
+        c = mix(c, dusk, sunsetAmount() * 0.9);
+        float3 slate = float3(0.16, 0.18, 0.21) * (0.15 + 0.85 * day) + float3(0.5, 0.55, 0.65) * lightning();
+        return mix(c, slate, stormAmount() * 0.9);
     }
 
     float3 sky(float3 rd) {
@@ -388,7 +433,8 @@ object Shaders {
         float lit = smoothstep(-0.15, 0.05, sun.y);
         col += float3(1.0, 0.40, 0.12) * pow(mu, 28.0) * (0.15 + 0.8 * dusk) * lit;
         col += float3(1.0, 0.72, 0.45) * pow(mu, 200.0) * 0.6 * lit;
-        return col;
+        float3 overcast = float3(0.10, 0.11, 0.13) * (0.15 + 0.85 * day) + float3(0.45, 0.5, 0.62) * lightning();
+        return mix(col, overcast, stormAmount() * (0.8 + 0.15 * y));
     }
 
     float3 clouds(float3 rd, float3 col) {
@@ -402,7 +448,7 @@ object Shaders {
             uv = uv * 2.03 + float2(1.7, 9.2);
             a *= 0.5;
         }
-        float cover = smoothstep(0.48, 0.85, n) * smoothstep(0.01, 0.12, rd.y);
+        float cover = smoothstep(0.48 - 0.3 * stormAmount(), 0.85, n) * smoothstep(0.01, 0.12, rd.y);
         float3 sun = sunDir();
         float mu = max(dot(rd, sun), 0.0);
         // dusk clouds: violet away from the sun, glowing orange-pink near it
@@ -410,11 +456,13 @@ object Shaders {
         float3 dayCloud = mix(float3(0.62, 0.66, 0.74), float3(0.95, 0.95, 0.95), pow(mu, 3.0));
         float3 duskCloud = mix(float3(0.20, 0.09, 0.18), float3(1.0, 0.42, 0.22), pow(mu, 3.0));
         float3 cloud = mix(dayCloud, duskCloud, dusk) * (0.04 + 0.96 * dayAmount() + 0.4 * dusk * smoothstep(-0.06, 0.02, uSun));
+        // storm clouds: dark undersides, lit from inside by lightning
+        cloud = cloud * (1.0 - 0.6 * stormAmount()) + float3(0.6, 0.65, 0.8) * lightning();
         return mix(col, cloud, cover * 0.8);
     }
 
     float3 sunColor() {
-        return mix(float3(1.0, 0.45, 0.15), float3(1.0, 0.95, 0.88), smoothstep(0.05, 0.6, uSun));
+        return mix(float3(1.0, 0.45, 0.15), float3(1.0, 0.95, 0.88), smoothstep(0.05, 0.6, uSun)) * (1.0 - 0.85 * stormAmount());
     }
 
     // Lighthouse on a rocky islet near the horizon, built from analytic shapes (no marching).
@@ -537,7 +585,8 @@ object Shaders {
         if (tTop > FAR) {
             col = clouds(rd, sky(rd));
             float disk = smoothstep(0.9993, 0.9997, dot(rd, sun)) * smoothstep(-0.02, 0.01, rd.y);
-            col += sunColor() * disk * 12.0;
+            col += sunColor() * disk * 12.0 * (1.0 - stormAmount());
+            col += bolt(rd);
         } else {
             // march from the wave-top plane down to the wave-bottom plane, then bisect the crossing
             float tBot = min((ro.y + DEPTH * uSea) / -rd.y, FAR * 1.5);
@@ -580,10 +629,12 @@ object Shaders {
             float crest = clamp((h / (DEPTH * uSea)) + 1.0, 0.0, 1.0);
             float back = pow(max(dot(normalize(float3(rd.x, 0.0, rd.z)), float3(sun.x, 0.0, sun.z)), 0.0), 2.0);
             float3 sss = float3(0.05, 0.30, 0.26) * pow(crest, 4.0) * (0.3 + back) * (0.08 + 0.92 * day);
-            float3 water = deep + sss;
+            float3 water = (deep + sss * (1.0 - 0.7 * stormAmount())) * (1.0 - 0.55 * stormAmount());
             // whitecaps on the sharpest crests once the sea gets rough
-            float foam = smoothstep(0.55, 0.75, crest) * smoothstep(1.25, 1.8, uSea)
-                       * smoothstep(0.35, 0.75, noise2(pos.xz * 1.3 + uTime * 0.4)) * (1.0 - smoothstep(40.0, 200.0, t));
+            // close up the crest noise is too coarse and reads as smudges, so fade it in with distance
+            float foam = smoothstep(0.62, 0.8, crest) * stormAmount()
+                       * smoothstep(0.4, 0.8, noise2(pos.xz * 3.5 + uTime * 0.4))
+                       * smoothstep(8.0, 25.0, t) * (1.0 - smoothstep(60.0, 220.0, t));
 
             col = mix(water, clouds(refl, sky(refl)), fres);
             float3 foamLight = mix(horizonColor(float3(0.0, 0.0, 1.0)), float3(0.9, 0.92, 0.95), dayAmount()) * (0.15 + 0.85 * dayAmount());
@@ -591,11 +642,11 @@ object Shaders {
             float spec = pow(max(dot(refl, sun), 0.0), 1400.0) * smoothstep(-0.03, 0.02, sun.y);
             float sheen = pow(max(dot(refl, sun), 0.0), 60.0) * smoothstep(-0.03, 0.02, sun.y);
             // sun glint obeys Fresnel too: weak looking straight down, strong at grazing angles
-            col += sunColor() * (spec * 260.0 + sheen * 0.8) * fres;
+            col += sunColor() * (spec * 260.0 * (1.0 - stormAmount()) + sheen * 0.8) * fres;
             // the lamp shimmering on the water at night
             col += lampLight(pos, refl, 1e9, 0.0) * fres * 1.5;
 
-            float fog = 1.0 - exp(-t * 0.004);
+            float fog = 1.0 - exp(-t * (0.004 + 0.006 * stormAmount()));
             col = mix(col, horizonColor(rd), fog * fog);
         }
 
@@ -606,6 +657,12 @@ object Shaders {
             col = mix(col, horizonColor(rd), fog * fog * 0.8);
         }
         col += lampLight(ro, rd, min(tWater, lh.x), 1.0);
+
+        float storm = stormAmount();
+        if (storm > 0.0) {
+            float3 rainLight = horizonColor(float3(0.0, 0.0, 1.0)) * 0.9 + float3(0.08) + float3(0.6) * lightning();
+            col = mix(col, rainLight, clamp(rain(p), 0.0, 1.0) * 0.35 * storm);
+        }
 
         col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
         col = pow(clamp(col, 0.0, 1.0), float3(0.4545));
