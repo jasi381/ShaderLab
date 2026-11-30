@@ -46,6 +46,8 @@ internal val AmberAccent = Color(0xFFFBBF24)
 internal val AmberContainer = Color(0x33F59E0B)
 internal val SunsetAccent = Color(0xFFFF8A5B)
 internal val SunsetContainer = Color(0x33FF7A45)
+internal val FestiveAccent = Color(0xFFFFC46B)
+internal val FestiveContainer = Color(0x33FFC46B)
 
 /**
  * Circular glassmorphic HUD icon button shared across ShaderLab screens.

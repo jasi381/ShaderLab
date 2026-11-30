@@ -18,6 +18,7 @@ import com.jasmeet.shaderlab.blackhole.BlackHoleScreen
 import com.jasmeet.shaderlab.mandelbrot.MandelbrotScreen
 import com.jasmeet.shaderlab.menu.MenuScreen
 import com.jasmeet.shaderlab.ocean.OceanScreen
+import com.jasmeet.shaderlab.snowglobe.SnowGlobeScreen
 import com.jasmeet.shaderlab.ui.SpaceBackground
 
 /**
@@ -67,6 +68,11 @@ fun ShaderLabNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onOpenSnowGlobe = {
+                        navController.navigate(ShaderRoute.SnowGlobe) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
 
@@ -84,6 +90,12 @@ fun ShaderLabNavHost(
 
             composable<ShaderRoute.Ocean> {
                 OceanScreen(
+                    onBack = { navController.navigateUp() },
+                )
+            }
+
+            composable<ShaderRoute.SnowGlobe> {
+                SnowGlobeScreen(
                     onBack = { navController.navigateUp() },
                 )
             }

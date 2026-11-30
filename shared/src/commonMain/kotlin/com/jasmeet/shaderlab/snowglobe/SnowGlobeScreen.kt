@@ -1,0 +1,467 @@
+package com.jasmeet.shaderlab.snowglobe
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jasmeet.shaderlab.shader.AppShader
+import com.jasmeet.shaderlab.shader.ShaderCanvas
+import com.jasmeet.shaderlab.shader.Shaders
+import com.jasmeet.shaderlab.ui.DockActionButton
+import com.jasmeet.shaderlab.ui.DockPillButton
+import com.jasmeet.shaderlab.ui.FestiveAccent
+import com.jasmeet.shaderlab.ui.FestiveContainer
+import com.jasmeet.shaderlab.ui.GlassBorder
+import com.jasmeet.shaderlab.ui.GlassSurface
+import com.jasmeet.shaderlab.ui.HudIconButton
+import com.jasmeet.shaderlab.ui.SpaceBackground
+import kotlinx.coroutines.launch
+import shaderlab.shared.generated.resources.Res
+import shaderlab.shared.generated.resources.ic_back
+import shaderlab.shared.generated.resources.ic_calendar
+import shaderlab.shared.generated.resources.ic_pause
+import shaderlab.shared.generated.resources.ic_play
+import shaderlab.shared.generated.resources.ic_reset
+import shaderlab.shared.generated.resources.ic_snowflake
+import shaderlab.shared.generated.resources.ic_sparkle
+import shaderlab.shared.generated.resources.ic_tree
+import shaderlab.shared.generated.resources.ic_visibility
+import shaderlab.shared.generated.resources.ic_visibility_off
+
+internal enum class GlobeTheme { CHRISTMAS, NEW_YEAR }
+
+private val MONTHS = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+
+/** New Year shows from 27 Dec to 6 Jan; every other day is Christmas. */
+internal fun themeFor(month: Int, day: Int): GlobeTheme =
+    if ((month == 12 && day >= 27) || (month == 1 && day <= 6)) GlobeTheme.NEW_YEAR else GlobeTheme.CHRISTMAS
+
+@Composable
+fun SnowGlobeScreen(
+    onBack: () -> Unit = {},
+) {
+    val xmasShader = remember { AppShader(Shaders.SNOW_GLOBE_XMAS) }
+    val newYearShader = remember { AppShader(Shaders.SNOW_GLOBE_NEW_YEAR) }
+    val scope = rememberCoroutineScope()
+
+    val date = remember { today() }
+    val (year, month, day) = date
+    val autoTheme = remember { themeFor(month, day) }
+    // the New Year that's coming (or the one that just started, in early January)
+    val newYear = if (month == 1) year else year + 1
+
+    var theme by remember { mutableStateOf(autoTheme) }
+    var chosenByUser by remember { mutableStateOf(false) }
+    var yaw by remember { mutableFloatStateOf(0f) }
+    var playing by remember { mutableStateOf(true) }
+    var interacting by remember { mutableStateOf(false) }
+    var hudVisible by remember { mutableStateOf(true) }
+    var hasInteracted by remember { mutableStateOf(false) }
+    val shake = remember { Animatable(0f) }
+    var shaking by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+
+    fun shakeGlobe() {
+        hasInteracted = true
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            shaking = true
+            shake.snapTo(1f)
+            shake.animateTo(0f, tween(2400, easing = LinearOutSlowInEasing))
+            shaking = false
+        }
+    }
+
+    // switching themes stirs up the snow, which hides the swap between the two shaders
+    fun selectTheme(target: GlobeTheme, byUser: Boolean) {
+        chosenByUser = byUser
+        if (target != theme) {
+            theme = target
+            shakeGlobe()
+        }
+    }
+
+    fun reset() {
+        selectTheme(autoTheme, byUser = false)
+        val start = yaw
+        scope.launch {
+            animate(start, 0f, animationSpec = tween(900, easing = FastOutSlowInEasing)) { v, _ -> yaw = v }
+        }
+    }
+
+    val isNewYear = theme == GlobeTheme.NEW_YEAR
+    val greeting = remember(isNewYear, newYear) {
+        if (isNewYear) "Happy New Year $newYear" else "Merry Christmas"
+    }
+    val greetingImage = rememberGreetingImage(greeting, if (isNewYear) 160f else 190f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SpaceBackground),
+    ) {
+        ShaderCanvas(
+            shader = if (isNewYear) newYearShader else xmasShader,
+            animate = playing,
+            // the globe ray marches a whole scene per pixel: render fewer pixels while it animates
+            renderScale = if (playing || interacting) 0.45f else 1f,
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        interacting = true
+                        hasInteracted = true
+                        do {
+                            val event = awaitPointerEvent()
+                        } while (event.changes.any { it.pressed })
+                        interacting = false
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { _, dx -> yaw -= dx * 0.006f }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { shakeGlobe() })
+                },
+        ) {
+            setImage("uText", greetingImage)
+            setFloat("uYaw", yaw)
+            setFloat("uShake", shake.value)
+            setFloat("uTextOn", 1f)
+        }
+
+        AnimatedVisibility(
+            visible = hudVisible,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { -it / 2 },
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            SnowGlobeTopHud(
+                badgeText = if (isNewYear) "NEW YEAR" else "CHRISTMAS",
+                subtitle = (if (chosenByUser) "CHOSEN BY YOU" else "AUTO · $day ${MONTHS[month - 1]}") +
+                    " · " + (if (playing) "LIVE" else "PAUSED"),
+                onBackClick = onBack,
+                onResetClick = { reset() },
+                onHideHudClick = { hudVisible = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !hudVisible,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            HudIconButton(
+                icon = Res.drawable.ic_visibility,
+                contentDescription = "Show controls",
+                onClick = { hudVisible = true },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = hudVisible,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            SnowGlobeBottomDock(
+                theme = theme,
+                chosenByUser = chosenByUser,
+                isShaking = shaking,
+                isPlaying = playing,
+                showGestureHint = !hasInteracted,
+                onTogglePlay = {
+                    hasInteracted = true
+                    playing = !playing
+                },
+                onShake = { shakeGlobe() },
+                onChristmas = { selectTheme(GlobeTheme.CHRISTMAS, byUser = true) },
+                onNewYear = { selectTheme(GlobeTheme.NEW_YEAR, byUser = true) },
+                onToday = { selectTheme(autoTheme, byUser = false) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnowGlobeTopHud(
+    badgeText: String,
+    subtitle: String,
+    onBackClick: () -> Unit,
+    onResetClick: () -> Unit,
+    onHideHudClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HudIconButton(
+                icon = Res.drawable.ic_back,
+                contentDescription = "Back to menu",
+                onClick = onBackClick,
+            )
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = GlassSurface,
+                border = BorderStroke(1.dp, GlassBorder),
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "GLOBE",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                            maxLines = 1,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(FestiveAccent),
+                        )
+                        Text(
+                            text = badgeText,
+                            color = FestiveAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = subtitle,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HudIconButton(
+                icon = Res.drawable.ic_reset,
+                contentDescription = "Reset view and theme",
+                onClick = onResetClick,
+            )
+            HudIconButton(
+                icon = Res.drawable.ic_visibility_off,
+                contentDescription = "Hide controls",
+                onClick = onHideHudClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnowGlobeBottomDock(
+    theme: GlobeTheme,
+    chosenByUser: Boolean,
+    isShaking: Boolean,
+    isPlaying: Boolean,
+    showGestureHint: Boolean,
+    onTogglePlay: () -> Unit,
+    onShake: () -> Unit,
+    onChristmas: () -> Unit,
+    onNewYear: () -> Unit,
+    onToday: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnimatedVisibility(
+            visible = showGestureHint,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200)),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = GlassSurface,
+                border = BorderStroke(1.dp, GlassBorder),
+                modifier = Modifier.padding(bottom = 10.dp),
+            ) {
+                Text(
+                    text = "Drag to turn · Tap to shake",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 10.sp,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(30.dp),
+            color = GlassSurface,
+            border = BorderStroke(1.dp, GlassBorder),
+            modifier = Modifier.widthIn(max = 480.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                DockActionButton(
+                    icon = if (isPlaying) Res.drawable.ic_pause else Res.drawable.ic_play,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    isActive = false,
+                    size = 36.dp,
+                    accentColor = FestiveAccent,
+                    accentContainer = FestiveContainer,
+                    onClick = onTogglePlay,
+                )
+
+                DockActionButton(
+                    icon = Res.drawable.ic_calendar,
+                    contentDescription = "Use today's date",
+                    isActive = !chosenByUser,
+                    size = 36.dp,
+                    accentColor = FestiveAccent,
+                    accentContainer = FestiveContainer,
+                    onClick = onToday,
+                )
+
+                DockActionButton(
+                    icon = Res.drawable.ic_snowflake,
+                    contentDescription = "Shake the globe",
+                    isActive = isShaking,
+                    size = 36.dp,
+                    accentColor = FestiveAccent,
+                    accentContainer = FestiveContainer,
+                    onClick = onShake,
+                )
+
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(Color.White.copy(alpha = 0.16f)),
+                )
+
+                DockPillButton(
+                    icon = Res.drawable.ic_tree,
+                    label = "Christmas",
+                    isActive = theme == GlobeTheme.CHRISTMAS,
+                    accentColor = FestiveAccent,
+                    accentContainer = FestiveContainer,
+                    onClick = onChristmas,
+                )
+
+                DockPillButton(
+                    icon = Res.drawable.ic_sparkle,
+                    label = "New Year",
+                    isActive = theme == GlobeTheme.NEW_YEAR,
+                    accentColor = FestiveAccent,
+                    accentContainer = FestiveContainer,
+                    onClick = onNewYear,
+                )
+            }
+        }
+    }
+}
+
+@Preview(
+    name = "Snow Globe Screen",
+    showBackground = true,
+    backgroundColor = 0xFF05060A,
+    widthDp = 412,
+    heightDp = 915,
+)
+@Composable
+private fun SnowGlobeScreenPreview() {
+    SnowGlobeScreen(onBack = {})
+}

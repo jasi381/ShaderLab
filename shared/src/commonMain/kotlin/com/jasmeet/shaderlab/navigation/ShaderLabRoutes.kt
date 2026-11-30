@@ -18,4 +18,7 @@ sealed interface ShaderRoute {
 
     @Serializable
     data object Ocean : ShaderRoute
+
+    @Serializable
+    data object SnowGlobe : ShaderRoute
 }

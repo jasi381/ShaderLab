@@ -17,6 +17,7 @@ class ShaderRouteTest {
             ShaderRoute.Mandelbrot,
             ShaderRoute.InterstellarBlackHole,
             ShaderRoute.Ocean,
+            ShaderRoute.SnowGlobe,
         )
 
         routes.forEach { route ->
@@ -28,7 +29,7 @@ class ShaderRouteTest {
 
     @Test
     fun shadersDeclareRequiredUniformsAndEntrypoint() {
-        listOf(Shaders.MANDELBROT, Shaders.MENU_BACKDROP, Shaders.BLACK_HOLE, Shaders.OCEAN).forEach { source ->
+        listOf(Shaders.MANDELBROT, Shaders.MENU_BACKDROP, Shaders.BLACK_HOLE, Shaders.OCEAN, Shaders.SNOW_GLOBE_XMAS, Shaders.SNOW_GLOBE_NEW_YEAR).forEach { source ->
             assertTrue(source.contains("uniform float2 uResolution;"))
             assertTrue(source.contains("uniform float uTime;"))
             assertTrue(source.contains("half4 main(float2 fragCoord)"))

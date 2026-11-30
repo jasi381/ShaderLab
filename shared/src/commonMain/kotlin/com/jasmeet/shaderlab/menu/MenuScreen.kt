@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +63,8 @@ import com.jasmeet.shaderlab.ui.GlassElevated
 import com.jasmeet.shaderlab.ui.GlassSurface
 import com.jasmeet.shaderlab.ui.SpaceBackground
 import com.jasmeet.shaderlab.ui.StatusPill
+import com.jasmeet.shaderlab.ui.FestiveAccent
+import com.jasmeet.shaderlab.ui.FestiveContainer
 import com.jasmeet.shaderlab.ui.SunsetAccent
 import com.jasmeet.shaderlab.ui.SunsetContainer
 import org.jetbrains.compose.resources.painterResource
@@ -75,6 +78,7 @@ private enum class ExperimentPreviewType {
     MANDELBROT,
     BLACK_HOLE,
     OCEAN,
+    SNOW_GLOBE,
 }
 
 private data class ExperimentCardSpec(
@@ -95,8 +99,10 @@ fun MenuScreen(
     onOpenMandelbrot: () -> Unit,
     onOpenBlackHole: () -> Unit,
     onOpenOcean: () -> Unit = {},
+    onOpenSnowGlobe: () -> Unit = {},
 ) {
     val oceanPreviewShader = remember { AppShader(Shaders.OCEAN) }
+    val snowGlobePreviewShader = remember { AppShader(Shaders.SNOW_GLOBE_XMAS) }
     val mandelbrotPreviewShader = remember { AppShader(Shaders.MANDELBROT) }
     val blackHolePreviewShader = remember { AppShader(Shaders.BLACK_HOLE) }
 
@@ -136,6 +142,18 @@ fun MenuScreen(
             accentContainer = SunsetContainer,
             previewType = ExperimentPreviewType.OCEAN,
             onClick = onOpenOcean,
+        ),
+        ExperimentCardSpec(
+            title = "Snow Globe",
+            description = "A water-filled globe on your desk: Santa's sleigh circles a snowy village, or switch to a golden New Year's midnight. Tap to shake.",
+            statusLabel = "LIVE SHADER",
+            categoryLabel = "SDF + REFRACTION",
+            actionLabel = "Open Explorer",
+            tags = listOf("SANTA'S SLEIGH", "NEW YEAR MODE", "TAP TO SHAKE"),
+            accentColor = FestiveAccent,
+            accentContainer = FestiveContainer,
+            previewType = ExperimentPreviewType.SNOW_GLOBE,
+            onClick = onOpenSnowGlobe,
         ),
     )
 
@@ -200,6 +218,7 @@ fun MenuScreen(
                                     ExperimentPreviewType.MANDELBROT -> mandelbrotPreviewShader
                                     ExperimentPreviewType.BLACK_HOLE -> blackHolePreviewShader
                                     ExperimentPreviewType.OCEAN -> oceanPreviewShader
+                                    ExperimentPreviewType.SNOW_GLOBE -> snowGlobePreviewShader
                                 },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
@@ -217,6 +236,7 @@ fun MenuScreen(
                                     ExperimentPreviewType.MANDELBROT -> mandelbrotPreviewShader
                                     ExperimentPreviewType.BLACK_HOLE -> blackHolePreviewShader
                                     ExperimentPreviewType.OCEAN -> oceanPreviewShader
+                                    ExperimentPreviewType.SNOW_GLOBE -> snowGlobePreviewShader
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -349,6 +369,21 @@ private fun ShaderExperimentCard(
                                 setFloat("uLook", 0f, -0.06f)
                                 setFloat("uSun", 0.05f)
                                 setFloat("uSea", 1f)
+                            }
+                        }
+
+                        ExperimentPreviewType.SNOW_GLOBE -> {
+                            val blankText = remember { ImageBitmap(1, 1) }
+                            ShaderCanvas(
+                                shader = previewShader,
+                                animate = true,
+                                renderScale = 0.45f,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                setImage("uText", blankText)
+                                setFloat("uYaw", 0f)
+                                setFloat("uShake", 0f)
+                                setFloat("uTextOn", 0f)
                             }
                         }
 

@@ -692,4 +692,8 @@ object Shaders {
         return half4(half3(col), 1.0);
     }
 """
+
+    // Snow globe: two programs so each stays under AGSL's size limit (see SnowGlobeShaders)
+    const val SNOW_GLOBE_XMAS = SnowGlobeShaders.XMAS
+    const val SNOW_GLOBE_NEW_YEAR = SnowGlobeShaders.NEW_YEAR
 }
