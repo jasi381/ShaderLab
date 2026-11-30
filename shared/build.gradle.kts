@@ -70,6 +70,10 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        jvmTest.dependencies {
+            // Skia's native library, so ShaderCompileTest can compile shaders on the JVM
+            implementation(compose.desktop.currentOs)
+        }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)
         }
