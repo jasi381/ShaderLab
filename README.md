@@ -1,8 +1,16 @@
 # ShaderLab
 
-Real-time GPU shaders with one Kotlin codebase. Every screen is a single fragment shader that runs on **Android** (AGSL via `RuntimeShader`), **iOS**, **Desktop** and **Web** (SkSL via Skia) through Compose Multiplatform.
+<div align="center">
 
-🌐 **Live demo:** [jasi381.github.io/ShaderLab](https://jasi381.github.io/ShaderLab/) (needs Chrome 119+, Firefox 120+ or Safari 18.2+)
+## 🚀 [**Try the live demo →**](https://jasi381.github.io/ShaderLab/)
+
+**Fractals, a black hole and an ocean, running live in your browser. No install.**
+
+<sub>Needs Chrome 119+, Firefox 120+ or Safari 18.2+</sub>
+
+</div>
+
+Real-time GPU shaders with one Kotlin codebase. Every screen is a single fragment shader that runs on **Android** (AGSL via `RuntimeShader`), **iOS**, **Desktop** and **Web** (SkSL via Skia) through Compose Multiplatform.
 
 ## Experiments
 
