@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.shader.Shaders
@@ -75,6 +79,8 @@ import shaderlab.shared.generated.resources.ic_pause
 import shaderlab.shared.generated.resources.ic_play
 import shaderlab.shared.generated.resources.ic_reset
 import shaderlab.shared.generated.resources.ic_snowflake
+import shaderlab.shared.generated.resources.ic_sound_off
+import shaderlab.shared.generated.resources.ic_sound_on
 import shaderlab.shared.generated.resources.ic_sparkle
 import shaderlab.shared.generated.resources.ic_tree
 import shaderlab.shared.generated.resources.ic_visibility
@@ -113,9 +119,21 @@ fun SnowGlobeScreen(
     var shaking by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
+    // off at first: browsers block sound until a tap, and nobody likes surprise music
+    var soundOn by remember { mutableStateOf(false) }
+    val xmasSong by rememberSound("files/globe_christmas.mp3", loop = true)
+    val newYearSong by rememberSound("files/globe_new_year.mp3", loop = true)
+    val xmasShake by rememberSound("files/shake_christmas.mp3", loop = false)
+    val newYearShake by rememberSound("files/shake_new_year.mp3", loop = false)
+
     fun shakeGlobe() {
         hasInteracted = true
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (soundOn) {
+            val sound = if (theme == GlobeTheme.NEW_YEAR) newYearShake else xmasShake
+            sound?.stop()
+            sound?.play()
+        }
         scope.launch {
             shaking = true
             shake.snapTo(1f)
@@ -142,6 +160,18 @@ fun SnowGlobeScreen(
     }
 
     val isNewYear = theme == GlobeTheme.NEW_YEAR
+    val song = if (isNewYear) newYearSong else xmasSong
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val songPlaying = soundOn && playing && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    // pausing keeps the place in the song; switching themes starts the next one from the top
+    DisposableEffect(song) {
+        onDispose { song?.stop() }
+    }
+    DisposableEffect(song, songPlaying) {
+        if (songPlaying) song?.play()
+        onDispose { song?.pause() }
+    }
+
     val greeting = remember(isNewYear, newYear) {
         if (isNewYear) "Happy New Year $newYear" else "Merry Christmas"
     }
@@ -194,6 +224,12 @@ fun SnowGlobeScreen(
                 subtitle = (if (chosenByUser) "CHOSEN BY YOU" else "AUTO · $day ${MONTHS[month - 1]}") +
                     " · " + (if (playing) "LIVE" else "PAUSED"),
                 onBackClick = onBack,
+                soundOn = soundOn,
+                onSoundClick = {
+                    soundOn = !soundOn
+                    // Safari only allows play() inside the tap itself, not in the effect a frame later
+                    if (soundOn && playing) song?.play()
+                },
                 onResetClick = { reset() },
                 onHideHudClick = { hudVisible = false },
             )
@@ -244,7 +280,9 @@ fun SnowGlobeScreen(
 private fun SnowGlobeTopHud(
     badgeText: String,
     subtitle: String,
+    soundOn: Boolean,
     onBackClick: () -> Unit,
+    onSoundClick: () -> Unit,
     onResetClick: () -> Unit,
     onHideHudClick: () -> Unit,
 ) {
@@ -324,6 +362,11 @@ private fun SnowGlobeTopHud(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            HudIconButton(
+                icon = if (soundOn) Res.drawable.ic_sound_on else Res.drawable.ic_sound_off,
+                contentDescription = if (soundOn) "Turn sound off" else "Turn sound on",
+                onClick = onSoundClick,
+            )
             HudIconButton(
                 icon = Res.drawable.ic_reset,
                 contentDescription = "Reset view and theme",

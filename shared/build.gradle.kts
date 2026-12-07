@@ -70,6 +70,9 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        jvmMain.dependencies {
+            implementation(libs.jlayer)
+        }
         jvmTest.dependencies {
             // Skia's native library, so ShaderCompileTest can compile shaders on the JVM
             implementation(compose.desktop.currentOs)
