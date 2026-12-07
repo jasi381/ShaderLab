@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -21,6 +22,8 @@ kotlin {
         }
     }
     jvm()
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs { browser() }
     android {
        namespace = "com.jasmeet.shaderlab.shared"
        compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -46,6 +49,7 @@ kotlin {
 
         iosMain.get().dependsOn(skiaMain)
         jvmMain.get().dependsOn(skiaMain)
+        wasmJsMain.get().dependsOn(skiaMain)
 
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
