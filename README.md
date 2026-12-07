@@ -1,6 +1,8 @@
 # ShaderLab
 
-Real-time GPU shaders with one Kotlin codebase. Every screen is a single fragment shader that runs on **Android** (AGSL via `RuntimeShader`), **iOS** and **Desktop** (SkSL via Skia) through Compose Multiplatform.
+Real-time GPU shaders with one Kotlin codebase. Every screen is a single fragment shader that runs on **Android** (AGSL via `RuntimeShader`), **iOS**, **Desktop** and **Web** (SkSL via Skia) through Compose Multiplatform.
+
+🌐 **Live demo:** [jasi381.github.io/ShaderLab](https://jasi381.github.io/ShaderLab/) (needs Chrome 119+, Firefox 120+ or Safari 18.2+)
 
 ## Experiments
 
@@ -30,7 +32,7 @@ A ray-marched sea with Fresnel reflections and sun glitter, a lighthouse that sw
 
 ## How it works
 
-- [`AppShader`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) is an `expect` class with two `actual`s: [Android](shared/src/androidMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) wraps `RuntimeShader`, and [iOS/Desktop](shared/src/skiaMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) wraps Skia's `RuntimeEffect`.
+- [`AppShader`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) is an `expect` class with two `actual`s: [Android](shared/src/androidMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) wraps `RuntimeShader`, and [iOS/Desktop/Web](shared/src/skiaMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) wraps Skia's `RuntimeEffect`.
 - [`ShaderCanvas`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/ShaderCanvas.kt) feeds the shader its resolution and time, caches it in an offscreen layer, and can render at a lower resolution while things move.
 - All shader sources live in [`Shaders.kt`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/Shaders.kt).
 
@@ -50,9 +52,10 @@ These shaders build on other people's work:
 ## Project structure
 
 * [/iosApp](./iosApp/iosApp) contains the iOS application entry point.
+* [/webApp](./webApp/src/wasmJsMain) contains the web (Kotlin/Wasm) entry point.
 * [/shared](./shared/src) holds the code shared across all targets:
   - [commonMain](./shared/src/commonMain/kotlin) for code common to all targets (screens, shaders, navigation).
-  - [skiaMain](./shared/src/skiaMain/kotlin) for code shared by iOS and Desktop (Skia shader wrapper).
+  - [skiaMain](./shared/src/skiaMain/kotlin) for code shared by iOS, Desktop and Web (Skia shader wrapper).
   - Other folders hold platform-specific code, for example [androidMain](./shared/src/androidMain/kotlin), [iosMain](./shared/src/iosMain/kotlin) and [jvmMain](./shared/src/jvmMain/kotlin).
 
 ### Running the apps
@@ -63,6 +66,7 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Desktop app:
   - Hot reload: `./gradlew :desktopApp:hotRun --auto`
   - Standard run: `./gradlew :desktopApp:run`
+- Web app: `./gradlew :webApp:wasmJsBrowserDevelopmentRun`
 - iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
 
 ### Running tests
