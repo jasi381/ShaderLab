@@ -11,10 +11,9 @@ class SnowGlobeSoundTest {
     @Test
     fun soundsDecodeToTheirFullLength() = runBlocking {
         mapOf(
-            "globe_christmas" to 59.6,
-            "globe_new_year" to 58.4,
-            "shake_christmas" to 2.6,
-            "shake_new_year" to 2.6,
+            "globe_christmas" to 55.4,
+            "globe_new_year" to 60.0,
+            "shutter" to 0.45,
         ).forEach { (name, expected) ->
             val pcm = decodeMp3(Res.readBytes("files/$name.mp3"))
             val seconds = pcm.data.size / pcm.format.frameSize / pcm.format.sampleRate

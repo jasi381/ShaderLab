@@ -4,7 +4,8 @@ package com.jasmeet.shaderlab.shader
  * Snow globe shader, built as two programs (Christmas and New Year) that share most of their code.
  * Splitting them keeps each one under AGSL's program size limit, which counts loops unrolled.
  *
- * Uniforms: uResolution, uTime, uYaw (drag), uShake (0..1, decays), uTextOn, and the child shader
+ * Uniforms: uResolution, uTime, uYaw (drag), uShake (0..1, decays), uTextOn, uOut (1 hides
+ * Santa's sleigh while Canvas flies it outside the glass), and the child shader
  * uText: a 4096x256 image of the greeting (white letters on black) that is embossed around the base.
  */
 internal object SnowGlobeShaders {
@@ -25,6 +26,7 @@ internal object SnowGlobeShaders {
     uniform float uYaw;
     uniform float uShake;
     uniform float uTextOn;
+    uniform float uOut;
     uniform shader uText;
 
     float h1(float n) { return fract(sin(n) * 43758.5453); }
@@ -148,6 +150,7 @@ internal object SnowGlobeShaders {
         r = U(r, sdBox(p - float3(-0.2, -0.395, -0.1), float3(0.022, 0.022, 0.022)), 22.0);
         float ang = uTime * 0.45;
         float3 rel = p - float3(cos(ang) * 0.42, 0.2 + 0.04 * sin(uTime * 1.3), sin(ang) * 0.42);
+        if (uOut > 0.5) { return r; }
         if (dot(rel, rel) < 0.25) {
             float3 fw = float3(-sin(ang), 0.0, cos(ang));
             float3 sd = float3(cos(ang), 0.0, sin(ang));
@@ -169,6 +172,7 @@ internal object SnowGlobeShaders {
         d = min(d, sdCone(p - float3(-0.56, -0.4, -0.35), 0.3, 0.11));
         d = min(d, sdBox(p - float3(-0.29, -0.39, 0.075), float3(0.17, 0.04, 0.2)));
         float ang = uTime * 0.45;
+        if (uOut > 0.5) { return d; }
         d = min(d, length(p - float3(cos(ang) * 0.42, 0.2 + 0.04 * sin(uTime * 1.3), sin(ang) * 0.42)) - 0.46);
         return d;
     }

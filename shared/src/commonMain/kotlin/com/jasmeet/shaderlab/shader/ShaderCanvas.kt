@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -21,9 +22,11 @@ fun ShaderCanvas(
     modifier: Modifier = Modifier,
     animate:Boolean = true,
     renderScale: Float = 1f,
+    onFrame: (time: Float) -> Unit = {},
     uniforms : AppShader.() -> Unit = {}
 ) {
     var time by remember { mutableFloatStateOf(0f) }
+    val currentOnFrame by rememberUpdatedState(onFrame)
 
     LaunchedEffect(animate){
         if(!animate) return@LaunchedEffect
@@ -32,6 +35,7 @@ fun ShaderCanvas(
             withFrameNanos { now ->
                 time += (now - last) / 1_000_000_000f
                 last = now
+                currentOnFrame(time)
             }
         }
     }

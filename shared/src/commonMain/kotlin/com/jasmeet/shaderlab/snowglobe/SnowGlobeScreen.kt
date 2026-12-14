@@ -5,12 +5,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,12 +24,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -38,23 +42,39 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -63,6 +83,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.shader.Shaders
+import com.jasmeet.shaderlab.shader.snapshot
 import com.jasmeet.shaderlab.ui.DockActionButton
 import com.jasmeet.shaderlab.ui.DockPillButton
 import com.jasmeet.shaderlab.ui.FestiveAccent
@@ -71,13 +92,16 @@ import com.jasmeet.shaderlab.ui.GlassBorder
 import com.jasmeet.shaderlab.ui.GlassSurface
 import com.jasmeet.shaderlab.ui.HudIconButton
 import com.jasmeet.shaderlab.ui.SpaceBackground
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.max
 import shaderlab.shared.generated.resources.Res
 import shaderlab.shared.generated.resources.ic_back
 import shaderlab.shared.generated.resources.ic_calendar
 import shaderlab.shared.generated.resources.ic_pause
 import shaderlab.shared.generated.resources.ic_play
 import shaderlab.shared.generated.resources.ic_reset
+import shaderlab.shared.generated.resources.ic_share
 import shaderlab.shared.generated.resources.ic_snowflake
 import shaderlab.shared.generated.resources.ic_sound_off
 import shaderlab.shared.generated.resources.ic_sound_on
@@ -85,6 +109,9 @@ import shaderlab.shared.generated.resources.ic_sparkle
 import shaderlab.shared.generated.resources.ic_tree
 import shaderlab.shared.generated.resources.ic_visibility
 import shaderlab.shared.generated.resources.ic_visibility_off
+
+/** What the postcard is doing: lining up the photo, on screen, or flying off. */
+private enum class CardStage { NONE, AIMING, SHOWN, LEAVING }
 
 internal enum class GlobeTheme { CHRISTMAS, NEW_YEAR }
 
@@ -117,26 +144,36 @@ fun SnowGlobeScreen(
     var hasInteracted by remember { mutableStateOf(false) }
     val shake = remember { Animatable(0f) }
     var shaking by remember { mutableStateOf(false) }
+    val rumble = rememberRumble()
+    var card by remember { mutableStateOf(CardStage.NONE) }
+    var sender by rememberSaveable { mutableStateOf("") } // kept for the next card
+    val still = card == CardStage.AIMING || card == CardStage.SHOWN
     val haptics = LocalHapticFeedback.current
+    val photoLayer = rememberGraphicsLayer()
+
+    // everything Canvas draws around the globe; it works in dp
+    val air = remember { GlobeAir() }
+    val density = LocalDensity.current.density
+    var screen by remember { mutableStateOf(IntSize.Zero) }
+    var topHudHeight by remember { mutableIntStateOf(0) }
+    var dock by remember { mutableStateOf(Rect.Zero) }
 
     // off at first: browsers block sound until a tap, and nobody likes surprise music
     var soundOn by remember { mutableStateOf(false) }
     val xmasSong by rememberSound("files/globe_christmas.mp3", loop = true)
     val newYearSong by rememberSound("files/globe_new_year.mp3", loop = true)
-    val xmasShake by rememberSound("files/shake_christmas.mp3", loop = false)
-    val newYearShake by rememberSound("files/shake_new_year.mp3", loop = false)
+    val shutter by rememberSound("files/shutter.mp3", loop = false)
 
-    fun shakeGlobe() {
+    // phones are really shaken; everything else taps the globe
+    val motion = rememberMotionSensor()
+
+    fun shakeGlobe(strength: Float = 1f) {
         hasInteracted = true
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (soundOn) {
-            val sound = if (theme == GlobeTheme.NEW_YEAR) newYearShake else xmasShake
-            sound?.stop()
-            sound?.play()
-        }
+        rumble(strength)
+        air.shake(strength)
         scope.launch {
             shaking = true
-            shake.snapTo(1f)
+            shake.snapTo(max(shake.value, 0.5f + 0.5f * strength))
             shake.animateTo(0f, tween(2400, easing = LinearOutSlowInEasing))
             shaking = false
         }
@@ -147,9 +184,12 @@ fun SnowGlobeScreen(
         chosenByUser = byUser
         if (target != theme) {
             theme = target
+            air.setTheme(target == GlobeTheme.NEW_YEAR)
             shakeGlobe()
         }
     }
+
+    if (motion != null) DeviceShakeEffect(motion, enabled = playing && !still) { shakeGlobe(it) }
 
     fun reset() {
         selectTheme(autoTheme, byUser = false)
@@ -162,7 +202,7 @@ fun SnowGlobeScreen(
     val isNewYear = theme == GlobeTheme.NEW_YEAR
     val song = if (isNewYear) newYearSong else xmasSong
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val songPlaying = soundOn && playing && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val songPlaying = soundOn && playing && !still && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     // pausing keeps the place in the song; switching themes starts the next one from the top
     DisposableEffect(song) {
         onDispose { song?.stop() }
@@ -177,25 +217,53 @@ fun SnowGlobeScreen(
     }
     val greetingImage = rememberGreetingImage(greeting, if (isNewYear) 160f else 190f)
 
+    LaunchedEffect(Unit) { air.setTheme(isNewYear) }
+    LaunchedEffect(screen, density) {
+        if (screen == IntSize.Zero) return@LaunchedEffect
+        air.resize(screen.width / density, screen.height / density)
+        // a desktop window is still being dragged: wait for its final size before drawing new frost
+        delay(120)
+        air.frost.prepare(screen.width / density, screen.height / density)
+    }
+    val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
+    LaunchedEffect(hudVisible, topHudHeight, statusBar, density) {
+        air.lights.hangFrom = (if (hudVisible) topHudHeight else statusBar) / density
+    }
+    LaunchedEffect(hudVisible, dock, density) {
+        if (hudVisible) {
+            air.snow.setDock(Rect(dock.left / density, dock.top / density, dock.right / density, dock.bottom / density), isNewYear)
+        } else {
+            air.snow.drop()
+        }
+    }
+
+    val blur by animateDpAsState(if (card == CardStage.SHOWN) 16.dp else 0.dp, tween(350))
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SpaceBackground),
+            .background(SpaceBackground)
+            .blur(blur)
+            .onSizeChanged { screen = it },
     ) {
         ShaderCanvas(
             shader = if (isNewYear) newYearShader else xmasShader,
-            animate = playing,
+            animate = playing && !still,
+            onFrame = air::advance,
             // the globe ray marches a whole scene per pixel: render fewer pixels while it animates
             renderScale = if (playing || interacting) 0.45f else 1f,
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(density) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        var last = awaitFirstDown(requireUnconsumed = false).position / density
+                        air.touch(last, last)
                         interacting = true
                         hasInteracted = true
                         do {
                             val event = awaitPointerEvent()
+                            val now = event.changes.first().position / density
+                            air.touch(last, now)
+                            last = now
                         } while (event.changes.any { it.pressed })
                         interacting = false
                     }
@@ -203,21 +271,31 @@ fun SnowGlobeScreen(
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures { _, dx -> yaw -= dx * 0.006f }
                 }
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { shakeGlobe() })
-                },
+                .then(if (motion != null) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { shakeGlobe() } }),
         ) {
             setImage("uText", greetingImage)
             setFloat("uYaw", yaw)
             setFloat("uShake", shake.value)
             setFloat("uTextOn", 1f)
+            setFloat("uOut", if (air.santaOutside) 1f else 0f)
+        }
+
+        if (!isNewYear) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+                scale(density, density, Offset.Zero) { air.frost.draw(this, air.view) }
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            air.frame
+            air.view.yaw = yaw
+            scale(density, density, Offset.Zero) { air.drawFar(this) }
         }
 
         AnimatedVisibility(
             visible = hudVisible,
             enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
             exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { -it / 2 },
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { if (hudVisible) topHudHeight = it.height },
         ) {
             SnowGlobeTopHud(
                 badgeText = if (isNewYear) "NEW YEAR" else "CHRISTMAS",
@@ -271,8 +349,51 @@ fun SnowGlobeScreen(
                 onChristmas = { selectTheme(GlobeTheme.CHRISTMAS, byUser = true) },
                 onNewYear = { selectTheme(GlobeTheme.NEW_YEAR, byUser = true) },
                 onToday = { selectTheme(autoTheme, byUser = false) },
+                gestureHint = if (motion != null) "Drag to turn · Shake your phone" else "Drag to turn · Tap to shake",
+                onShare = {
+                    hasInteracted = true
+                    card = CardStage.AIMING
+                },
+                onDockPlaced = { dock = it },
+                onDockPressed = { air.snow.knock(it / density) },
             )
         }
+
+        Canvas(Modifier.fillMaxSize()) {
+            air.frame
+            scale(density, density, Offset.Zero) { air.drawNear(this) }
+        }
+    }
+
+    if (card != CardStage.NONE) {
+        PostcardDialog(
+            newYear = isNewYear,
+            greeting = greeting,
+            postmark = "$day ${MONTHS[month - 1]}" to "$year",
+            view = air.view,
+            sender = sender,
+            onSenderChange = { sender = it },
+            takePhoto = {
+                (if (isNewYear) newYearShader else xmasShader).run {
+                    setImage("uText", greetingImage)
+                    setFloat("uTime", air.view.time)
+                    setFloat("uYaw", yaw)
+                    setFloat("uShake", shake.value)
+                    setFloat("uTextOn", 1f)
+                    setFloat("uOut", 0f)
+                    snapshot(photoLayer, PHOTO_W, PHOTO_H)
+                }
+            },
+            onShutter = {
+                card = CardStage.SHOWN
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                // even with the sound off: that button is for the music, and a photo without a click feels broken
+                shutter?.stop()
+                shutter?.play()
+            },
+            onLeaving = { card = CardStage.LEAVING },
+            onClose = { card = CardStage.NONE },
+        )
     }
 }
 
@@ -393,6 +514,10 @@ private fun SnowGlobeBottomDock(
     onChristmas: () -> Unit,
     onNewYear: () -> Unit,
     onToday: () -> Unit,
+    gestureHint: String,
+    onShare: () -> Unit,
+    onDockPlaced: (Rect) -> Unit,
+    onDockPressed: (x: Float) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -401,34 +526,21 @@ private fun SnowGlobeBottomDock(
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AnimatedVisibility(
-            visible = showGestureHint,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(200)),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = GlassSurface,
-                border = BorderStroke(1.dp, GlassBorder),
-                modifier = Modifier.padding(bottom = 10.dp),
-            ) {
-                Text(
-                    text = "Drag to turn · Tap to shake",
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 10.sp,
-                    letterSpacing = 0.3.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
-        }
+        HintAndShare(gestureHint, showGestureHint, onShare)
 
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = GlassSurface,
             border = BorderStroke(1.dp, GlassBorder),
-            modifier = Modifier.widthIn(max = 480.dp),
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .onGloballyPositioned { onDockPlaced(it.boundsInRoot()) }
+                .pointerInput(Unit) {
+                    // only watches: the buttons still get the press
+                    awaitEachGesture {
+                        onDockPressed(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.x)
+                    }
+                },
         ) {
             Row(
                 modifier = Modifier
@@ -493,6 +605,45 @@ private fun SnowGlobeBottomDock(
                     onClick = onNewYear,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun HintAndShare(gestureHint: String, showGestureHint: Boolean, onShare: () -> Unit) {
+    Box(
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedVisibility(
+            visible = showGestureHint,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200)),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = GlassSurface,
+                border = BorderStroke(1.dp, GlassBorder),
+            ) {
+                Text(
+                    text = gestureHint,
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 10.sp,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        Box(Modifier.align(Alignment.CenterEnd)) {
+            HudIconButton(
+                icon = Res.drawable.ic_share,
+                contentDescription = "Share a postcard",
+                size = 44.dp,
+                onClick = onShare,
+            )
         }
     }
 }

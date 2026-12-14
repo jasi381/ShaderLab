@@ -145,11 +145,11 @@ fun MenuScreen(
         ),
         ExperimentCardSpec(
             title = "Snow Globe",
-            description = "A water-filled globe on your desk: Santa's sleigh circles a snowy village, or switch to a golden New Year's midnight. Tap to shake.",
+            description = "A water-filled globe on your desk: Santa's sleigh circles a snowy village, or switch to a golden New Year's midnight. Give it a shake.",
             statusLabel = "LIVE SHADER",
             categoryLabel = "SDF + REFRACTION",
             actionLabel = "Open Explorer",
-            tags = listOf("SANTA'S SLEIGH", "NEW YEAR MODE", "TAP TO SHAKE"),
+            tags = listOf("SANTA'S SLEIGH", "NEW YEAR MODE", "SHAKE IT"),
             accentColor = FestiveAccent,
             accentContainer = FestiveContainer,
             previewType = ExperimentPreviewType.SNOW_GLOBE,
