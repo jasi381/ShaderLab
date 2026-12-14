@@ -45,22 +45,23 @@ internal class Frost {
     private var version by mutableIntStateOf(0)
     private var art: ShaderBrush? = null
     private var artSize = Size.Zero
-    private var mask = ImageBitmap(1, 1)
-    private var maskCanvas = Canvas(mask)
+    private lateinit var mask: ImageBitmap // both set together with art
+    private lateinit var maskCanvas: Canvas
     private var grown = 0f
     private var healing = 0f
     private var skip = false
 
     suspend fun prepare(width: Float, height: Float) {
         val image = withContext(Dispatchers.Default) { drawFrost(width, height) }
-        art = ShaderBrush(ImageShader(image))
-        artSize = Size(image.width.toFloat(), image.height.toFloat())
         mask = ImageBitmap(ceil(width * MASK_SCALE).toInt(), ceil(height * MASK_SCALE).toInt())
         maskCanvas = Canvas(mask)
+        artSize = Size(image.width.toFloat(), image.height.toFloat())
+        art = ShaderBrush(ImageShader(image))
         regrow()
     }
 
     fun regrow() {
+        if (art == null) return
         grown = 0f
         healing = HEAL_SECONDS
         maskCanvas.drawRect(Rect(0f, 0f, mask.width.toFloat(), mask.height.toFloat()), Paint().apply { blendMode = BlendMode.Clear })
@@ -87,6 +88,7 @@ internal class Frost {
     }
 
     fun wipe(from: Offset, to: Offset) {
+        if (art == null) return
         maskCanvas.drawLine(
             from * MASK_SCALE,
             to * MASK_SCALE + Offset(0.01f, 0f),

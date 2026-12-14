@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -166,50 +165,6 @@ internal fun DockActionButton(
     }
 }
 
-/**
- * Compact monospace badge used on HUD headers and shader cards.
- */
-@Composable
-internal fun StatusPill(
-    text: String,
-    accentColor: Color,
-    containerColor: Color = GlassSurface,
-    borderColor: Color = GlassBorder,
-    showDot: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(accentColor),
-                )
-            }
-            Text(
-                text = text,
-                color = accentColor,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.sp,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 @Preview(name = "HUD Icon Button", showBackground = true, backgroundColor = 0xFF05060A)
 @Composable
 private fun HudIconButtonPreview() {
@@ -256,30 +211,6 @@ private fun DockControlsPreview() {
             accentColor = AmberAccent,
             accentContainer = AmberContainer,
             onClick = {},
-        )
-    }
-}
-
-@Preview(name = "Status Pills", showBackground = true, backgroundColor = 0xFF05060A)
-@Composable
-private fun StatusPillPreview() {
-    Row(
-        modifier = Modifier
-            .background(SpaceBackground)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        StatusPill(
-            text = "LIVE SHADER",
-            accentColor = AccentColor,
-            containerColor = AccentContainer,
-            borderColor = AccentColor.copy(alpha = 0.45f),
-        )
-        StatusPill(
-            text = "PLACEHOLDER",
-            accentColor = AmberAccent,
-            containerColor = AmberContainer,
-            borderColor = AmberAccent.copy(alpha = 0.45f),
         )
     }
 }
