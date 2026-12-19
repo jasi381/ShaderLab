@@ -3,6 +3,7 @@ package com.jasmeet.shaderlab.snowglobe
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -113,7 +115,11 @@ import shaderlab.shared.generated.resources.ic_visibility_off
 /** What the postcard is doing: lining up the photo, on screen, or flying off. */
 private enum class CardStage { NONE, AIMING, SHOWN, LEAVING }
 
-internal enum class GlobeTheme { CHRISTMAS, NEW_YEAR }
+/** [opens] is the (year, month, day) it stops being a secret. */
+internal enum class GlobeTheme(val opens: Triple<Int, Int, Int>) {
+    CHRISTMAS(Triple(2026, 12, 25)),
+    NEW_YEAR(Triple(2027, 1, 1)),
+}
 
 private val MONTHS = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
@@ -131,12 +137,15 @@ fun SnowGlobeScreen(
 
     val date = remember { today() }
     val (year, month, day) = date
-    val autoTheme = remember { themeFor(month, day) }
+    val autoTheme = remember { themeToday() }
     // the New Year that's coming (or the one that just started, in early January)
     val newYear = if (month == 1) year else year + 1
 
     var theme by remember { mutableStateOf(autoTheme) }
     var chosenByUser by remember { mutableStateOf(false) }
+    var opensIn by remember(theme) { mutableLongStateOf(theme.opensIn()) }
+    val sealed = opensIn > 0
+    val seal = remember { Animatable(1f) } // the blizzard in the glass; it also clears when an open globe is picked up
     var yaw by remember { mutableFloatStateOf(0f) }
     var playing by remember { mutableStateOf(true) }
     var interacting by remember { mutableStateOf(false) }
@@ -202,6 +211,7 @@ fun SnowGlobeScreen(
     val isNewYear = theme == GlobeTheme.NEW_YEAR
     val song = if (isNewYear) newYearSong else xmasSong
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val opensOn = "${theme.opens.third} ${MONTHS[theme.opens.second - 1]}"
     val songPlaying = soundOn && playing && !still && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     // pausing keeps the place in the song; switching themes starts the next one from the top
     DisposableEffect(song) {
@@ -212,11 +222,22 @@ fun SnowGlobeScreen(
         onDispose { song?.pause() }
     }
 
-    val greeting = remember(isNewYear, newYear) {
-        if (isNewYear) "Happy New Year $newYear" else "Merry Christmas"
+    val greeting = remember(isNewYear, newYear, opensIn.coerceAtLeast(0)) {
+        if (sealed) countdown(opensIn) else if (isNewYear) "Happy New Year $newYear" else "Merry Christmas"
     }
     val greetingImage = rememberGreetingImage(greeting, if (isNewYear) 160f else 190f)
 
+    LaunchedEffect(theme) {
+        while (opensIn > 0) {
+            delay(200)
+            opensIn = theme.opensIn()
+            if (opensIn <= 0) shakeGlobe() // midnight, and they are watching
+        }
+    }
+    LaunchedEffect(theme, sealed) {
+        air.sealed = sealed
+        if (sealed) seal.snapTo(1f) else seal.animateTo(0f, tween(4500, easing = LinearEasing))
+    }
     LaunchedEffect(Unit) { air.setTheme(isNewYear) }
     LaunchedEffect(screen, density) {
         if (screen == IntSize.Zero) return@LaunchedEffect
@@ -278,6 +299,7 @@ fun SnowGlobeScreen(
             setFloat("uShake", shake.value)
             setFloat("uTextOn", 1f)
             setFloat("uOut", if (air.santaOutside) 1f else 0f)
+            setFloat("uHide", seal.value * (1 - 0.42f * shake.value)) // a shake gives a glimpse
         }
 
         if (!isNewYear) {
@@ -299,7 +321,7 @@ fun SnowGlobeScreen(
         ) {
             SnowGlobeTopHud(
                 badgeText = if (isNewYear) "NEW YEAR" else "CHRISTMAS",
-                subtitle = (if (chosenByUser) "CHOSEN BY YOU" else "AUTO · $day ${MONTHS[month - 1]}") +
+                subtitle = (if (sealed) "OPENS $opensOn" else if (chosenByUser) "CHOSEN BY YOU" else "AUTO · $day ${MONTHS[month - 1]}") +
                     " · " + (if (playing) "LIVE" else "PAUSED"),
                 onBackClick = onBack,
                 soundOn = soundOn,
@@ -340,7 +362,7 @@ fun SnowGlobeScreen(
                 chosenByUser = chosenByUser,
                 isShaking = shaking,
                 isPlaying = playing,
-                showGestureHint = !hasInteracted,
+                showGestureHint = sealed || !hasInteracted,
                 onTogglePlay = {
                     hasInteracted = true
                     playing = !playing
@@ -349,10 +371,14 @@ fun SnowGlobeScreen(
                 onChristmas = { selectTheme(GlobeTheme.CHRISTMAS, byUser = true) },
                 onNewYear = { selectTheme(GlobeTheme.NEW_YEAR, byUser = true) },
                 onToday = { selectTheme(autoTheme, byUser = false) },
-                gestureHint = if (motion != null) "Drag to turn · Shake your phone" else "Drag to turn · Tap to shake",
-                onShare = {
-                    hasInteracted = true
-                    card = CardStage.AIMING
+                gestureHint = if (sealed) {
+                    "Opens $opensOn at midnight · " + (if (motion != null) "Shake your phone to peek" else "Tap to peek")
+                } else if (motion != null) "Drag to turn · Shake your phone" else "Drag to turn · Tap to shake",
+                onShare = if (seal.value > 0) null else {
+                    {
+                        hasInteracted = true
+                        card = CardStage.AIMING
+                    }
                 },
                 onDockPlaced = { dock = it },
                 onDockPressed = { air.snow.knock(it / density) },
@@ -381,6 +407,7 @@ fun SnowGlobeScreen(
                     setFloat("uShake", shake.value)
                     setFloat("uTextOn", 1f)
                     setFloat("uOut", 0f)
+                    setFloat("uHide", 0f)
                     snapshot(photoLayer, PHOTO_W, PHOTO_H)
                 }
             },
@@ -515,7 +542,7 @@ private fun SnowGlobeBottomDock(
     onNewYear: () -> Unit,
     onToday: () -> Unit,
     gestureHint: String,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?, // null while there is nothing to photograph yet
     onDockPlaced: (Rect) -> Unit,
     onDockPressed: (x: Float) -> Unit,
 ) {
@@ -610,7 +637,7 @@ private fun SnowGlobeBottomDock(
 }
 
 @Composable
-private fun HintAndShare(gestureHint: String, showGestureHint: Boolean, onShare: () -> Unit) {
+private fun HintAndShare(gestureHint: String, showGestureHint: Boolean, onShare: (() -> Unit)?) {
     Box(
         modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(bottom = 12.dp),
         contentAlignment = Alignment.Center,
@@ -637,7 +664,7 @@ private fun HintAndShare(gestureHint: String, showGestureHint: Boolean, onShare:
             }
         }
 
-        Box(Modifier.align(Alignment.CenterEnd)) {
+        if (onShare != null) Box(Modifier.align(Alignment.CenterEnd)) {
             HudIconButton(
                 icon = Res.drawable.ic_share,
                 contentDescription = "Share a postcard",

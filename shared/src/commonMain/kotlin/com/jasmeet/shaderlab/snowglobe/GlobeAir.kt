@@ -26,8 +26,15 @@ internal class GlobeAir {
     private var turn = 0f
     private var behind = 0f // time not stepped through yet
 
+    /** While sealed nothing gets out, which would give away what is inside. */
+    var sealed = true
+        set(value) {
+            if (field && !value) escape.restart(view, newYear)
+            field = value
+        }
+
     /** The sleigh is outside, so the shader must not draw it inside too. */
-    val santaOutside get() = escape.flying
+    val santaOutside get() = !sealed && escape.flying
 
     fun resize(width: Float, height: Float) {
         view.width = width
@@ -62,7 +69,7 @@ internal class GlobeAir {
             behind -= STEP
             lights.step(time, shake, turn)
             snow.step(view, newYear)
-            escape.step(view, newYear)
+            if (!sealed) escape.step(view, newYear)
             if (!newYear) frost.step()
             shake *= exp(-1.1f * STEP)
             turn *= exp(-6 * STEP)
@@ -72,7 +79,7 @@ internal class GlobeAir {
 
     /** Behind the controls. */
     fun drawFar(scope: DrawScope) {
-        escape.draw(scope, view)
+        if (!sealed) escape.draw(scope, view)
         lights.draw(scope, view, newYear)
         snow.drawFar(scope, view, newYear)
     }

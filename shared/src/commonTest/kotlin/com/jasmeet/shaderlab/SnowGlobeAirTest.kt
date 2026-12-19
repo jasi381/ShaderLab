@@ -30,7 +30,7 @@ class SnowGlobeAirTest {
     @Test
     fun `santa leaves the globe and comes back, at any screen size`() {
         for ((w, h) in listOf(360f to 800f, 1400f to 900f)) {
-            val air = GlobeAir()
+            val air = GlobeAir().apply { sealed = false }
             air.resize(w, h)
             air.snow.setDock(Rect(12f, h - 60, w - 12, h - 12), newYear = false)
             val outside = (0 until 60 * 40).map { i ->
