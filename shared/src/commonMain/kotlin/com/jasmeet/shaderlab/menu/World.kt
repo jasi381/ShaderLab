@@ -84,11 +84,13 @@ internal enum class World(
     /** For screen readers, which would spell out a title in capitals. */
     val spokenTitle get() = title.split('\n').joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
 
-    fun sksl(newYear: Boolean) = when (this) {
-        MANDELBROT -> Shaders.MANDELBROT
-        BLACK_HOLE -> Shaders.BLACK_HOLE
-        OCEAN -> Shaders.OCEAN
-        SNOW_GLOBE -> if (newYear) Shaders.SNOW_GLOBE_NEW_YEAR else Shaders.SNOW_GLOBE_XMAS
+    /** [sealed] keeps the blizzard in the snow globe. */
+    fun shader(newYear: Boolean, sealed: Boolean) = when (this) {
+        MANDELBROT -> AppShader(Shaders.MANDELBROT)
+        BLACK_HOLE -> AppShader(Shaders.BLACK_HOLE)
+        OCEAN -> AppShader(Shaders.OCEAN)
+        SNOW_GLOBE -> AppShader(if (newYear) Shaders.SNOW_GLOBE_NEW_YEAR else Shaders.SNOW_GLOBE_XMAS)
+            .apply { setFloat("uHide", if (sealed) 1f else 0f) }
     }
 
     /** A slow camera for each, starting close to where the experiment itself starts. */

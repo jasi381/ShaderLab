@@ -83,7 +83,8 @@ import com.jasmeet.shaderlab.shader.AppShader
 import com.jasmeet.shaderlab.shader.ShaderCanvas
 import com.jasmeet.shaderlab.snowglobe.GlobeTheme
 import com.jasmeet.shaderlab.snowglobe.rememberGreetingImage
-import com.jasmeet.shaderlab.snowglobe.themeFor
+import com.jasmeet.shaderlab.snowglobe.opensIn
+import com.jasmeet.shaderlab.snowglobe.themeToday
 import com.jasmeet.shaderlab.snowglobe.today
 import com.jasmeet.shaderlab.ui.SpaceBackground
 import kotlinx.coroutines.launch
@@ -119,16 +120,22 @@ fun MenuScreen(onOpen: (ShaderRoute) -> Unit) {
     val scope = rememberCoroutineScope()
     val lenses = remember { mutableStateMapOf<World, Rect>() }
 
-    val date = remember { today() }
-    val (year, month, day) = date
-    val newYear = remember { themeFor(month, day) == GlobeTheme.NEW_YEAR }
+    val globe = remember { themeToday() }
+    val newYear = globe == GlobeTheme.NEW_YEAR
+    val sealed = remember { globe.opensIn() > 0 }
+    val (_, month, day) = globe.opens
+    val opensOn = "$day ${if (month == 12) "December" else "January"}"
     val greeting = rememberGreetingImage(
-        if (newYear) "Happy New Year ${if (month == 1) year else year + 1}" else "Merry Christmas",
+        when {
+            sealed -> opensOn
+            newYear -> remember { today() }.let { (year, month) -> "Happy New Year ${if (month == 1) year else year + 1}" }
+            else -> "Merry Christmas"
+        },
         if (newYear) 160f else 190f,
     )
 
     // made up front: compiling one in the middle of a crossing makes it stutter
-    val shaders = remember { Worlds.associateWith { AppShader(it.sksl(newYear)) } }
+    val shaders = remember { Worlds.associateWith { it.shader(newYear, sealed) } }
 
     // cut short by the next swipe, a lens that was already opening counts as open
     suspend fun settle() {
@@ -255,7 +262,7 @@ fun MenuScreen(onOpen: (ShaderRoute) -> Unit) {
                 Box(contentAlignment = Alignment.BottomStart) {
                     for (world in listOfNotNull(current, next)) key(world) {
                         About(
-                            world, wide, onOpen = { open(world) },
+                            world, wide, opensOn.takeIf { sealed && world == World.SNOW_GLOBE }, onOpen = { open(world) },
                             Modifier.graphicsLayer {
                                 val p = growth.value
                                 alpha = if (world == next) (p * 2.2f - 1.2f).coerceAtLeast(0f) else (1 - p * 2.6f).coerceAtLeast(0f)
@@ -272,7 +279,7 @@ fun MenuScreen(onOpen: (ShaderRoute) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (world in Worlds) LensButton(
-                        world, newYear, greeting,
+                        world, remember { world.shader(newYear, sealed) }, greeting,
                         chosen = { if (world == next) growth.value else if (world == current) 1 - growth.value else 0f },
                         selected = world == (next ?: current),
                         onClick = { go(world) },
@@ -333,7 +340,7 @@ private fun LiveWorld(
 }
 
 @Composable
-private fun About(world: World, wide: Boolean, onOpen: () -> Unit, modifier: Modifier) {
+private fun About(world: World, wide: Boolean, sealedUntil: String?, onOpen: () -> Unit, modifier: Modifier) {
     Column(modifier) {
         Text(
             world.title,
@@ -348,7 +355,7 @@ private fun About(world: World, wide: Boolean, onOpen: () -> Unit, modifier: Mod
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            world.line,
+            if (sealedUntil != null) "Something is in there. The storm clears on $sealedUntil." else world.line,
             color = Color.White.copy(alpha = 0.86f),
             fontSize = if (wide) 18.sp else 16.sp,
             lineHeight = if (wide) 26.sp else 23.sp,
@@ -367,7 +374,7 @@ private fun About(world: World, wide: Boolean, onOpen: () -> Unit, modifier: Mod
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(world.action, color = Color.White, fontSize = 16.sp, fontFamily = bricolage(), fontWeight = FontWeight.Bold)
+            Text(if (sealedUntil != null) "Take a peek" else world.action, color = Color.White, fontSize = 16.sp, fontFamily = bricolage(), fontWeight = FontWeight.Bold)
             Icon(painterResource(Res.drawable.ic_arrow_forward), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
@@ -377,7 +384,7 @@ private fun About(world: World, wide: Boolean, onOpen: () -> Unit, modifier: Mod
 @Composable
 private fun LensButton(
     world: World,
-    newYear: Boolean,
+    shader: AppShader,
     greeting: ImageBitmap,
     chosen: () -> Float,
     selected: Boolean,
@@ -400,7 +407,7 @@ private fun LensButton(
             )
             .semantics { contentDescription = world.spokenTitle },
     ) {
-        LiveWorld(world, remember { AppShader(world.sksl(newYear)) }, greeting, Modifier.fillMaxSize(), live = false, renderScale = 1f)
+        LiveWorld(world, shader, greeting, Modifier.fillMaxSize(), live = false, renderScale = 1f)
         Canvas(Modifier.fillMaxSize()) {
             // the glass: darker toward the rim, with light caught at the top left
             drawCircle(Brush.radialGradient(0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f)))
