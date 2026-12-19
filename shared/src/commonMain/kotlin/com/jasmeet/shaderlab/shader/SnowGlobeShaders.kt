@@ -5,7 +5,8 @@ package com.jasmeet.shaderlab.shader
  * Splitting them keeps each one under AGSL's program size limit, which counts loops unrolled.
  *
  * Uniforms: uResolution, uTime, uYaw (drag), uShake (0..1, decays), uTextOn, uOut (1 hides
- * Santa's sleigh while Canvas flies it outside the glass), and the child shader
+ * Santa's sleigh while Canvas flies it outside the glass), uHide (1 fills the glass with a blizzard,
+ * lower values let the scene through in patches), and the child shader
  * uText: a 4096x256 image of the greeting (white letters on black) that is embossed around the base.
  */
 internal object SnowGlobeShaders {
@@ -27,6 +28,7 @@ internal object SnowGlobeShaders {
     uniform float uShake;
     uniform float uTextOn;
     uniform float uOut;
+    uniform float uHide;
     uniform shader uText;
 
     float h1(float n) { return fract(sin(n) * 43758.5453); }
@@ -495,6 +497,21 @@ internal object SnowGlobeShaders {
         return mix(body, gold, txt) + tem + float3(1.0, 0.92, 0.75) * shine * 2.5;
     }
 
+    // three layers of noise turning around the middle; what shows through it has lost its colour
+    float3 blizzard(float3 p, float3 rt, float3 col) {
+        float2 g = float2(dot(p, rt), p.y);
+        float r = length(g);
+        float w = uTime * 0.4 + 2.2 * (1.0 - r);
+        g = float2(g.x * cos(w) - g.y * sin(w), g.x * sin(w) + g.y * cos(w));
+        float n = 0.5 * n2(g * 3.0 + uTime * 0.25) + 0.32 * n2(g * 7.0 - uTime * 0.5) + 0.18 * n2(g * 19.0 + uTime);
+        float3 storm = mix(mix(float3(0.16, 0.22, 0.34), float3(0.8, 0.86, 0.95), n),
+                           mix(float3(0.01, 0.015, 0.05), float3(0.95, 0.68, 0.3), n * n * 1.2), TH);
+        // something in there is glowing
+        storm += float3(1.0, 0.62, 0.28) * exp(-r * r * 5.0) * (0.22 + 0.1 * sin(uTime * 1.3));
+        float3 shade = float3(dot(col, float3(0.3, 0.6, 0.1))) * mix(float3(0.75, 0.85, 1.0), float3(1.0, 0.85, 0.6), TH);
+        return mix(mix(col, shade, smoothstep(0.0, 0.5, uHide)), storm, smoothstep(0.0, 1.0, uHide * 1.75 - 0.75 * n));
+    }
+
     // water-filled glass: refract into the scene, add snow, reflect the room at grazing angles
     float3 glass(float3 p, float3 rd, float3 rt) {
         float3 n = normalize(p);
@@ -502,7 +519,8 @@ internal object SnowGlobeShaders {
         float3 rr = reflect(rd, n);
         float3 d = refract(rd, n, 1.0 / 1.33);
         float tx = -2.0 * dot(p, d);
-        float t = 0.002;
+        // behind a full blizzard nothing shows: start past the exit, so neither loop marches
+        float t = uHide < 1.0 ? 0.002 : 1000.0;
         float2 m = float2(0.0);
         bool hit = false;
         // stage 1: long cheap march against the bounds; stage 2: short exact march from there
@@ -527,8 +545,9 @@ internal object SnowGlobeShaders {
             float3 q = p + d * tx;
             col = env(refract(d, -normalize(q), 1.33)) * 0.8;
         }
-        col += flakes(p, d, L, rt);
         if (NY) { col += fireworks(p, d, L); }
+        if (uHide > 0.0) { col = blizzard(p, rt, col); }
+        col += flakes(p, d, L, rt);
         col *= mix(float3(0.97, 0.98, 1.0), float3(0.94, 0.96, 1.0), TH);
         col *= 0.72 + 0.28 * smoothstep(0.0, 0.35, dot(n, -rd));
         float3 c = mix(col, env(rr), fr);
