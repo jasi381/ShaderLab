@@ -4,7 +4,7 @@
 
 ## 🚀 [**Try the live demo →**](https://jasi381.github.io/ShaderLab/)
 
-**Fractals, a black hole and an ocean, running live in your browser. No install.**
+**Fractals, a black hole, an ocean and two sealed snow globes, running live in your browser. No install.**
 
 <sub>Needs Chrome 119+, Firefox 120+ or Safari 18.2+</sub>
 
@@ -38,11 +38,23 @@ A ray-marched sea with Fresnel reflections and sun glitter, a lighthouse that sw
 
 📝 Article: [An Ocean Made of Math](https://medium.com/@sjasmeet438/an-ocean-made-of-math-e4c04ed1aa40) covers height-field ray marching, wave shaping, water shading and AGSL's "program is too large" error.
 
+### 4. Snow globe
+
+[![Two snow globes filled with a blizzard, each with a countdown engraved on its base](docs/media/snowglobe.gif)](https://jasi381.github.io/ShaderLab/)
+
+Two water-filled globes, and both are sealed: there is a blizzard behind the glass and a live countdown engraved on the base. The first opens on 25 December 2026, the second on 1 January 2027, each at midnight where you are. Shake your phone (or tap) for a glimpse.
+
+🌐 [Open it in your browser](https://jasi381.github.io/ShaderLab/)
+
+📝 Articles, out on 24 December 2026 (they show what is inside):
+- [A Snow Globe in a Shader](https://medium.com/p/1889b69156a3) covers signed distance functions, refraction, snow without flakes and what a pixel costs.
+- [What Got Out of the Snow Globe](https://medium.com/p/35159499a769) covers fireworks without memory, one camera for two renderers, Verlet ropes and settling snow.
+
 ## How it works
 
 - [`AppShader`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) is an `expect` class with two `actual`s: [Android](shared/src/androidMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) wraps `RuntimeShader`, and [iOS/Desktop/Web](shared/src/skiaMain/kotlin/com/jasmeet/shaderlab/shader/AppShader.kt) wraps Skia's `RuntimeEffect`.
 - [`ShaderCanvas`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/ShaderCanvas.kt) feeds the shader its resolution and time, caches it in an offscreen layer, and can render at a lower resolution while things move.
-- All shader sources live in [`Shaders.kt`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/Shaders.kt).
+- Shader sources live in [`Shaders.kt`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/Shaders.kt) and [`SnowGlobeShaders.kt`](shared/src/commonMain/kotlin/com/jasmeet/shaderlab/shader/SnowGlobeShaders.kt).
 
 Android needs API 33+ for `RuntimeShader`; older devices show a solid background.
 
@@ -54,8 +66,10 @@ These shaders build on other people's work:
 - Light bending with a Newtonian force: Riccardo Antonelli's [Starless](https://rantonels.github.io/starless/).
 - Black hole art direction: [Gravitational Lensing by Spinning Black Holes in Astrophysics, and in the Movie Interstellar](https://arxiv.org/abs/1502.03808).
 - `exp(sin(x) - 1)` waves with drag: afl_ext's [Very fast procedural ocean](https://www.shadertoy.com/view/MdXyzX).
+- Snow globe shapes: Inigo Quilez's [distance functions](https://iquilezles.org/articles/distfunctions/).
 - Fresnel: [Schlick's approximation](https://en.wikipedia.org/wiki/Schlick%27s_approximation).
 - Tone mapping: Krzysztof Narkowicz's [ACES filmic curve fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/).
+- Fonts, all under the SIL Open Font License: Great Vibes, Bricolage Grotesque, Italiana and Instrument Serif ([licenses](third_party)).
 
 ## Project structure
 
